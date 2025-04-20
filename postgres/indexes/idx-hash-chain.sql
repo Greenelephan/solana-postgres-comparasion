@@ -1,0 +1,3 @@
+CREATE INDEX idx_certificate_changes_certificate_id ON certificate_changes(certificate_id);
+CREATE INDEX idx_certificate_changes_change_type ON certificate_changes(change_type);
+CREATE INDEX idx_certificate_changes_changed_at ON certificate_changes(changed_at);
