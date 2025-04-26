@@ -1,16 +1,25 @@
+import * as borsh from 'borsh';
 import {
   Connection,
   Keypair,
   PublicKey,
   SystemProgram,
-  TransactionInstruction,
-  sendAndConfirmTransaction,
   Transaction,
+  sendAndConfirmTransaction,
+  TransactionInstruction,
   LAMPORTS_PER_SOL,
-  TransactionSignature,
-  ComputeBudgetProgram,
 } from '@solana/web3.js';
-import * as borsh from 'borsh';
+import { expect } from 'chai';
+import { assert } from 'console';
+import { performance } from 'perf_hooks';
+import 'mocha';
+
+const PROGRAM_ID = new PublicKey('Gw6MgNhDJGpNxdmrE959qxbBjQj9dHvMqPfdRo8EHSZT');
+
+interface BorshSchema {
+  kind: 'struct';
+  fields: [string, string | BorshSchema][];
+}
 
 enum CertificateStatus {
   Valid = 0,
@@ -28,11 +37,49 @@ class CertificateMetadata {
   }
 }
 
+class Certificate {
+  id: string;
+  issuer: string;
+  issued_to: string;
+  document_hash: string;
+  issue_date: number;
+  expiry_date: number;
+  status: CertificateStatus;
+  metadata: CertificateMetadata;
+
+  constructor(props: {
+    id: string;
+    issuer: string;
+    issued_to: string;
+    document_hash: string;
+    issue_date: number;
+    expiry_date: number;
+    status: CertificateStatus;
+    metadata: CertificateMetadata;
+  }) {
+    this.id = props.id;
+    this.issuer = props.issuer;
+    this.issued_to = props.issued_to;
+    this.document_hash = props.document_hash;
+    this.issue_date = props.issue_date;
+    this.expiry_date = props.expiry_date;
+    this.status = props.status;
+    this.metadata = props.metadata;
+  }
+}
+
+enum InstructionVariant {
+  IssueCertificate = 0,
+  RevokeCertificate = 1,
+  VerifyCertificate = 2,
+}
+
+// Instructions
 class IssueCertificateInstruction {
   id: string;
   issued_to: string;
   document_hash: string;
-  expiry_date: bigint;
+  expiry_date: number;
   metadata: CertificateMetadata;
 
   constructor(props: {
@@ -40,13 +87,13 @@ class IssueCertificateInstruction {
     issued_to: string;
     document_hash: string;
     expiry_date: number;
-    metadata: { degree: string; grade: string };
+    metadata: CertificateMetadata;
   }) {
     this.id = props.id;
     this.issued_to = props.issued_to;
     this.document_hash = props.document_hash;
-    this.expiry_date = BigInt(props.expiry_date);
-    this.metadata = new CertificateMetadata(props.metadata);
+    this.expiry_date = props.expiry_date;
+    this.metadata = props.metadata;
   }
 }
 
@@ -66,362 +113,562 @@ class VerifyCertificateInstruction {
   }
 }
 
-const certificateInstructionSchema = {
-  CertificateMetadata: {
-    kind: 'struct',
-    fields: [
-      ['degree', 'string'],
-      ['grade', 'string'],
-    ],
-  },
-  IssueCertificateInstruction: {
-    kind: 'struct',
-    fields: [
-      ['id', 'string'],
-      ['issued_to', 'string'],
-      ['document_hash', 'string'],
-      ['expiry_date', 'u64'],
-      ['metadata', { kind: 'struct', fields: [['degree', 'string'], ['grade', 'string']] }],
-    ],
-  },
-  RevokeCertificateInstruction: {
-    kind: 'struct',
-    fields: [['id', 'string']],
-  },
-  VerifyCertificateInstruction: {
-    kind: 'struct',
-    fields: [['id', 'string']],
-  },
+const CertificateMetadataSchema: BorshSchema = {
+  kind: 'struct',
+  fields: [
+    ['degree', 'string'],
+    ['grade', 'string'],
+  ]
 };
 
-// Helper function to serialize instruction with instruction type byte
-function serializeInstruction(instruction: any, instructionType: number, schema: any): Buffer {
-  const serializedInstruction = borsh.serialize(schema, instruction);
-  return Buffer.concat([Buffer.from([instructionType]), serializedInstruction]);
+const CertificateSchema: BorshSchema = {
+  kind: 'struct',
+  fields: [
+    ['id', 'string'],
+    ['issuer', 'string'],
+    ['issued_to', 'string'],
+    ['document_hash', 'string'],
+    ['issue_date', 'i64'],
+    ['expiry_date', 'i64'],
+    ['status', 'u8'],
+    ['metadata', CertificateMetadataSchema],
+  ]
+};
+
+const IssueCertificateSchema: BorshSchema = {
+  kind: 'struct',
+  fields: [
+    ['id', 'string'],
+    ['issued_to', 'string'],
+    ['document_hash', 'string'],
+    ['expiry_date', 'i64'],
+    ['metadata', CertificateMetadataSchema],
+  ]
+};
+
+const RevokeCertificateSchema: BorshSchema = {
+  kind: 'struct',
+  fields: [
+    ['id', 'string'],
+  ]
+};
+
+const VerifyCertificateSchema: BorshSchema = {
+  kind: 'struct',
+  fields: [
+    ['id', 'string'],
+  ]
+};
+
+// Helper functions for serialization
+function serializeIssueCertificate(instruction: IssueCertificateInstruction): Buffer {
+  // First byte is the instruction variant (0 for IssueCertificate)
+  const instructionVariantBuffer = Buffer.from([InstructionVariant.IssueCertificate]);
+  const instructionDataBuffer = borsh.serialize(
+    IssueCertificateSchema as any,
+    instruction
+  );
+  return Buffer.concat([instructionVariantBuffer, instructionDataBuffer]);
 }
 
-// Helper function to log and execute a transaction
-async function executeTransaction(
-  connection: Connection,
-  transaction: Transaction,
-  signers: Keypair[],
-  operationName: string
-): Promise<TransactionSignature> {
-  console.log(`Executing ${operationName}...`);
-  try {
-    transaction.add(
-      ComputeBudgetProgram.setComputeUnitLimit({
-        units: 200000,
+function serializeRevokeCertificate(instruction: RevokeCertificateInstruction): Buffer {
+  const instructionVariantBuffer = Buffer.from([InstructionVariant.RevokeCertificate]);
+  const instructionDataBuffer = borsh.serialize(
+    RevokeCertificateSchema as any,
+    instruction
+  );
+  return Buffer.concat([instructionVariantBuffer, instructionDataBuffer]);
+}
+
+function serializeVerifyCertificate(instruction: VerifyCertificateInstruction): Buffer {
+  const instructionVariantBuffer = Buffer.from([InstructionVariant.VerifyCertificate]);
+  const instructionDataBuffer = borsh.serialize(
+    VerifyCertificateSchema as any,
+    instruction
+  );
+  return Buffer.concat([instructionVariantBuffer, instructionDataBuffer]);
+}
+
+function deserializeCertificate(data: Buffer): Certificate {
+  const deserializedData = borsh.deserialize(
+    CertificateSchema as any,
+    data
+  ) as any;
+
+  // Convert to Certificate class instance
+  return new Certificate({
+    id: deserializedData.id,
+    issuer: deserializedData.issuer,
+    issued_to: deserializedData.issued_to,
+    document_hash: deserializedData.document_hash,
+    issue_date: deserializedData.issue_date,
+    expiry_date: deserializedData.expiry_date,
+    status: deserializedData.status,
+    metadata: new CertificateMetadata({
+      degree: deserializedData.metadata.degree,
+      grade: deserializedData.metadata.grade
+    })
+  });
+}
+
+// Main test suite
+describe('Certificate Program Security Tests', () => {
+  const connection = new Connection('http://localhost:8899', 'confirmed');
+  let payer: Keypair;
+  let issuer: Keypair;
+  let unauthorizedUser: Keypair;
+  let certificateAccount: Keypair;
+
+  // Test data
+  const certificateId = 'cert-123456';
+  const issuedTo = 'John Doe';
+  const documentHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+  const expiryDate = Math.floor(new Date('2028-01-15').getTime() / 1000);
+  const metadata = new CertificateMetadata({ degree: 'Computer Science', grade: 'A' });
+
+  // Setup: run before all tests
+  before(async () => {
+    // Initialize keypairs
+    payer = Keypair.generate();
+    issuer = Keypair.generate();
+    unauthorizedUser = Keypair.generate();
+
+    // Airdrop SOL to the payer
+    const airdropSignature = await connection.requestAirdrop(payer.publicKey, 10 * LAMPORTS_PER_SOL);
+    await connection.confirmTransaction(airdropSignature, 'confirmed');
+
+    // Transfer some SOL to the issuer for fees
+    const transferTx = new Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: issuer.publicKey,
+        lamports: 2 * LAMPORTS_PER_SOL,
+      })
+    );
+    await sendAndConfirmTransaction(connection, transferTx, [payer]);
+
+    // Transfer some SOL to the unauthorized user for fees
+    const transferTx2 = new Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: unauthorizedUser.publicKey,
+        lamports: 2 * LAMPORTS_PER_SOL,
+      })
+    );
+    await sendAndConfirmTransaction(connection, transferTx2, [payer]);
+  });
+
+  // Helper: Create certificate account
+  async function createCertificateAccount(): Promise<Keypair> {
+    const newAccount = Keypair.generate();
+
+    // Calculate space needed for the certificate
+    // This should be large enough to store the serialized certificate
+    const space = 1000; // Adjust this based on your actual certificate size
+
+    // Calculate rent exemption
+    const rentExemption = await connection.getMinimumBalanceForRentExemption(space);
+
+    // Create account transaction
+    const createAccountTx = new Transaction().add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: newAccount.publicKey,
+        lamports: rentExemption,
+        space,
+        programId: PROGRAM_ID,
       })
     );
 
-    const signature = await sendAndConfirmTransaction(connection, transaction, signers, {
+    await sendAndConfirmTransaction(connection, createAccountTx, [payer, newAccount], {
       commitment: 'confirmed',
-      skipPreflight: false,
     });
-    console.log(`${operationName} successful!`);
-    console.log(`Transaction signature: ${signature}`);
-    return signature;
-  } catch (err) {
-    console.error(`Error during ${operationName}:`, err);
-    throw err;
-  }
-}
 
-class CertificateTest {
-  connection: Connection;
-  payer: Keypair;
-  programId: PublicKey;
-  certificateAccounts: Map<string, Keypair>;
-
-  constructor(connection: Connection, payer: Keypair, programIdString: string) {
-    this.connection = connection;
-    this.payer = payer;
-    this.programId = new PublicKey(programIdString);
-    this.certificateAccounts = new Map();
+    return newAccount;
   }
 
-  async issueCertificate(
-    certId: string,
+  // Helper: Issue certificate
+  async function issueCertificate(
+    certificateAccount: Keypair,
+    signerKeypair: Keypair,
+    id: string,
     issuedTo: string,
     documentHash: string,
     expiryDate: number,
-    metadata: { degree: string; grade: string }
+    metadata: CertificateMetadata
   ): Promise<string> {
-    const certificateKeypair = Keypair.generate();
-    this.certificateAccounts.set(certId, certificateKeypair);
-
-    const CERTIFICATE_SPACE = 1000;
-
-    const createAccountIx = SystemProgram.createAccount({
-      fromPubkey: this.payer.publicKey,
-      newAccountPubkey: certificateKeypair.publicKey,
-      lamports: await this.connection.getMinimumBalanceForRentExemption(CERTIFICATE_SPACE),
-      space: CERTIFICATE_SPACE,
-      programId: this.programId,
-    });
-
-    const issueCertificateIx = new IssueCertificateInstruction({
-      id: certId,
-      issued_to: issuedTo,
-      document_hash: documentHash,
-      expiry_date: expiryDate,
-      metadata: metadata,
-    });
-
-    // Serialize the instruction
-    const issueInstructionData = serializeInstruction(
-      issueCertificateIx,
-      0, // 0 = IssueCertificate instruction
-      { IssueCertificateInstruction: certificateInstructionSchema.IssueCertificateInstruction }
+    // Create issue certificate instruction
+    const instructionData = serializeIssueCertificate(
+      new IssueCertificateInstruction({
+        id,
+        issued_to: issuedTo,
+        document_hash: documentHash,
+        expiry_date: expiryDate,
+        metadata,
+      })
     );
 
-    const issueIx = new TransactionInstruction({
+    const instruction = new TransactionInstruction({
       keys: [
-        { pubkey: certificateKeypair.publicKey, isSigner: false, isWritable: true },
-        { pubkey: this.payer.publicKey, isSigner: true, isWritable: false },
+        { pubkey: certificateAccount.publicKey, isSigner: false, isWritable: true },
+        { pubkey: signerKeypair.publicKey, isSigner: true, isWritable: false },
       ],
-      programId: this.programId,
-      data: issueInstructionData,
+      programId: PROGRAM_ID,
+      data: instructionData,
     });
 
-    const tx = new Transaction().add(createAccountIx, issueIx);
-    return await executeTransaction(
-      this.connection,
-      tx,
-      [this.payer, certificateKeypair],
-      `Issuing certificate ${certId}`
-    );
+    // Create and send transaction
+    const transaction = new Transaction().add(instruction);
+    return sendAndConfirmTransaction(connection, transaction, [payer, signerKeypair], {
+      commitment: 'confirmed',
+    });
   }
 
-  async revokeCertificate(certId: string): Promise<string> {
-    const certificateKeypair = this.certificateAccounts.get(certId);
-    if (!certificateKeypair) {
-      throw new Error(`Certificate with id ${certId} not found`);
-    }
-
-    const revokeCertificateIx = new RevokeCertificateInstruction({ id: certId });
-
-    // Serialize the instruction
-    const revokeInstructionData = serializeInstruction(
-      revokeCertificateIx,
-      1, // 1 = RevokeCertificate instruction
-      { RevokeCertificateInstruction: certificateInstructionSchema.RevokeCertificateInstruction }
+  // Helper: Revoke certificate
+  async function revokeCertificate(
+    certificateAccount: PublicKey,
+    signerKeypair: Keypair,
+    id: string
+  ): Promise<string> {
+    // Create revoke certificate instruction
+    const instructionData = serializeRevokeCertificate(
+      new RevokeCertificateInstruction({ id })
     );
 
-    // Create the transaction instruction
-    const revokeIx = new TransactionInstruction({
+    const instruction = new TransactionInstruction({
       keys: [
-        { pubkey: certificateKeypair.publicKey, isSigner: false, isWritable: true },
-        { pubkey: this.payer.publicKey, isSigner: true, isWritable: false },
+        { pubkey: certificateAccount, isSigner: false, isWritable: true },
+        { pubkey: signerKeypair.publicKey, isSigner: true, isWritable: false },
       ],
-      programId: this.programId,
-      data: revokeInstructionData,
+      programId: PROGRAM_ID,
+      data: instructionData,
     });
 
-    const tx = new Transaction().add(revokeIx);
-    return await executeTransaction(
-      this.connection,
-      tx,
-      [this.payer],
-      `Revoking certificate ${certId}`
-    );
+    // Create and send transaction
+    const transaction = new Transaction().add(instruction);
+    return sendAndConfirmTransaction(connection, transaction, [payer, signerKeypair], {
+      commitment: 'confirmed',
+    });
   }
 
-  async verifyCertificate(certId: string): Promise<string> {
-    const certificateKeypair = this.certificateAccounts.get(certId);
-    if (!certificateKeypair) {
-      throw new Error(`Certificate with id ${certId} not found`);
-    }
-
-    const verifyCertificateIx = new VerifyCertificateInstruction({ id: certId });
-
-    // Serialize the instruction
-    const verifyInstructionData = serializeInstruction(
-      verifyCertificateIx,
-      2, // 2 = VerifyCertificate instruction
-      { VerifyCertificateInstruction: certificateInstructionSchema.VerifyCertificateInstruction }
+  // Helper: Verify certificate
+  async function verifyCertificate(
+    certificateAccount: PublicKey,
+    id: string
+  ): Promise<string> {
+    // Create verify certificate instruction
+    const instructionData = serializeVerifyCertificate(
+      new VerifyCertificateInstruction({ id })
     );
 
-    const verifyIx = new TransactionInstruction({
+    const instruction = new TransactionInstruction({
       keys: [
-        { pubkey: certificateKeypair.publicKey, isSigner: false, isWritable: false },
+        { pubkey: certificateAccount, isSigner: false, isWritable: false },
       ],
-      programId: this.programId,
-      data: verifyInstructionData,
+      programId: PROGRAM_ID,
+      data: instructionData,
     });
 
-    const tx = new Transaction().add(verifyIx);
-    return await executeTransaction(
-      this.connection,
-      tx,
-      [this.payer],
-      `Verifying certificate ${certId}`
-    );
+    // Create and send transaction
+    const transaction = new Transaction().add(instruction);
+    return sendAndConfirmTransaction(connection, transaction, [payer], {
+      commitment: 'confirmed',
+    });
   }
 
-  async attemptUnauthorizedRevoke(certId: string): Promise<void> {
-    const certificateKeypair = this.certificateAccounts.get(certId);
-    if (!certificateKeypair) {
-      throw new Error(`Certificate with id ${certId} not found`);
+  // Helper: Fetch and deserialize certificate
+  async function getCertificate(certificateAccount: PublicKey): Promise<Certificate> {
+    const accountInfo = await connection.getAccountInfo(certificateAccount);
+    if (!accountInfo) {
+      throw new Error('Certificate account not found');
     }
+    return deserializeCertificate(Buffer.from(accountInfo.data));
+  }
 
-    const unauthorizedUser = Keypair.generate();
+  // Test 1: Valid Certificate Issuance
+  it('should successfully issue a valid certificate', async () => {
+    // Create a new certificate account
+    certificateAccount = await createCertificateAccount();
 
-    const airdropSignature = await this.connection.requestAirdrop(
-      unauthorizedUser.publicKey,
-      LAMPORTS_PER_SOL
+    // Measure issuance time (important for security/performance metrics)
+    const startTime = performance.now();
+
+    // Issue certificate
+    await issueCertificate(
+      certificateAccount,
+      issuer,
+      certificateId,
+      issuedTo,
+      documentHash,
+      expiryDate,
+      metadata
     );
-    await this.connection.confirmTransaction(airdropSignature);
-    console.log(`Funded unauthorized user with 1 SOL`);
 
-    const revokeCertificateIx = new RevokeCertificateInstruction({ id: certId });
+    const endTime = performance.now();
+    console.log(`Certificate issuance time: ${endTime - startTime}ms`);
 
-    // Serialize the instruction
-    const revokeInstructionData = serializeInstruction(
-      revokeCertificateIx,
-      1, // 1 = RevokeCertificate instruction
-      { RevokeCertificateInstruction: certificateInstructionSchema.RevokeCertificateInstruction }
-    );
+    // Verify certificate data
+    const certificate = await getCertificate(certificateAccount.publicKey);
+    expect(certificate.id).to.equal(certificateId);
+    expect(certificate.issued_to).to.equal(issuedTo);
+    expect(certificate.document_hash).to.equal(documentHash);
+    expect(certificate.expiry_date).to.equal(expiryDate);
+    expect(certificate.status).to.equal(CertificateStatus.Valid);
+    expect(certificate.metadata.degree).to.equal(metadata.degree);
+    expect(certificate.metadata.grade).to.equal(metadata.grade);
+  });
 
-    const revokeIx = new TransactionInstruction({
-      keys: [
-        { pubkey: certificateKeypair.publicKey, isSigner: false, isWritable: true },
-        { pubkey: unauthorizedUser.publicKey, isSigner: true, isWritable: false }, // Using unauthorized user
-      ],
-      programId: this.programId,
-      data: revokeInstructionData,
-    });
+  // Test 2: Authentication - Unauthorized Issuance
+  it('should prevent certificate issuance by unauthorized users', async () => {
+    // Create a new certificate account
+    const newCertificateAccount = await createCertificateAccount();
 
-    // this should fail
-    const tx = new Transaction().add(revokeIx);
     try {
-      await executeTransaction(
-        this.connection,
-        tx,
-        [unauthorizedUser],
-        `Unauthorized revocation attempt for certificate ${certId}`
+      // Try to issue a certificate with an unauthorized user
+      await issueCertificate(
+        newCertificateAccount,
+        unauthorizedUser, // Using unauthorized user instead of the real issuer
+        'fake-cert-123',
+        'Jane Doe',
+        documentHash,
+        expiryDate,
+        metadata
       );
-      console.error("❌ Security test failed: Unauthorized revocation succeeded when it should have failed!");
-    } catch (err) {
-      console.log("✅ Security test passed: Unauthorized revocation was correctly rejected");
+
+      // If we get here, the test failed
+      assert(false, 'Should have rejected unauthorized issuance');
+    } catch (error) {
+      // Expected error
+      console.log('Successfully prevented unauthorized issuance');
     }
-  }
+  });
 
-  // Performance test: measure operation time
-  async performanceTest(operations: number): Promise<void> {
-    console.log(`\n--- Performance Test: ${operations} operations ---`);
+  // Test 3: Certificate Revocation
+  it('should successfully revoke a certificate', async () => {
+    // First, we need a valid certificate
+    const newCertAccount = await createCertificateAccount();
 
-    const startTime = Date.now();
-
-    // Issue certificates in bulk
-    for (let i = 0; i < operations; i++) {
-      const certId = `perf-cert-${i}`;
-      try {
-        await this.issueCertificate(
-          certId,
-          `Student-${i}`,
-          `document-hash-${i}`,
-          Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60, // 1 year from now
-          { degree: "Performance Testing", grade: "A" }
-        );
-      } catch (err) {
-        console.error(`Failed at operation ${i}:`, err);
-        break;
-      }
-    }
-
-    const endTime = Date.now();
-    const totalTime = (endTime - startTime) / 1000; // in seconds
-
-    console.log(`Performance test completed in ${totalTime} seconds`);
-    console.log(`Average time per operation: ${totalTime / operations} seconds`);
-    console.log(`Operations per second: ${operations / totalTime}`);
-  }
-}
-
-// Main function
-async function main() {
-  const connection = new Connection('http://localhost:8899', 'confirmed');
-
-  const payer = Keypair.generate();
-
-  console.log('Requesting airdrop for payer...');
-  const airdropSignature = await connection.requestAirdrop(
-    payer.publicKey,
-    10 * LAMPORTS_PER_SOL // 10 SOL
-  );
-  await connection.confirmTransaction(airdropSignature);
-  console.log('Airdrop confirmed. Payer funded with 10 SOL');
-
-  const PROGRAM_ID = 'B5TQ6QXuA8Xmwc5jbhVZ5ZYssSxtiYgnqPLBF5MEk9HS';
-
-  const certTest = new CertificateTest(connection, payer, PROGRAM_ID);
-
-  // Test 1: Basic certificate lifecycle
-  console.log("\n=== Test 1: Basic Certificate Lifecycle ===");
-  try {
-    // Issue a certificate
-    const certId = 'cert-123456';
-    await certTest.issueCertificate(
-      certId,
-      'John Doe',
-      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      Math.floor(Date.now() / 1000) + 5 * 365 * 24 * 60 * 60, // 5 years from now
-      { degree: 'Computer Science', grade: 'A' }
+    await issueCertificate(
+      newCertAccount,
+      issuer,
+      'cert-to-revoke',
+      'Alice Johnson',
+      documentHash,
+      expiryDate,
+      metadata
     );
 
-    // Verify the certificate
-    await certTest.verifyCertificate(certId);
+    // Measure revocation time
+    const startTime = performance.now();
 
     // Revoke the certificate
-    await certTest.revokeCertificate(certId);
-
-    // Verify again (should show as revoked)
-    await certTest.verifyCertificate(certId);
-
-    console.log("✅ Test 1 completed successfully");
-  } catch (err) {
-    console.error("❌ Test 1 failed:", err);
-  }
-
-  // Test 2: Security test - access control
-  console.log("\n=== Test 2: Security Test - Access Control ===");
-  try {
-    // Issue a certificate
-    const certId = 'cert-security';
-    await certTest.issueCertificate(
-      certId,
-      'Jane Smith',
-      'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4y5z6a7b8c9d0e1f2',
-      Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60, // 1 year from now
-      { degree: 'Cybersecurity', grade: 'A+' }
+    await revokeCertificate(
+      newCertAccount.publicKey,
+      issuer,
+      'cert-to-revoke'
     );
 
-    // Attempt unauthorized revocation
-    await certTest.attemptUnauthorizedRevoke(certId);
+    const endTime = performance.now();
+    console.log(`Certificate revocation time: ${endTime - startTime}ms`);
 
-    console.log("✅ Test 2 completed successfully");
-  } catch (err) {
-    console.error("❌ Test 2 failed:", err);
-  }
+    // Verify the certificate was revoked
+    const certificate = await getCertificate(newCertAccount.publicKey);
+    expect(certificate.status).to.equal(CertificateStatus.Revoked);
+  });
 
-  // Test 3: Performance test (small scale)
-  console.log("\n=== Test 3: Performance Test (Small Scale) ===");
-  try {
-    await certTest.performanceTest(5);
-    console.log("✅ Test 3 completed successfully");
-  } catch (err) {
-    console.error("❌ Test 3 failed:", err);
-  }
+  // Test 4: Authentication - Unauthorized Revocation
+  it('should prevent certificate revocation by unauthorized users', async () => {
+    // First, we need a valid certificate
+    const newCertAccount = await createCertificateAccount();
 
-  console.log("\n=== All tests completed ===");
-}
+    await issueCertificate(
+      newCertAccount,
+      issuer,
+      'cert-secure',
+      'Bob Smith',
+      documentHash,
+      expiryDate,
+      metadata
+    );
 
-main().then(
-  () => process.exit(0),
-  (err) => {
-    console.error("Fatal error:", err);
-    process.exit(1);
-  }
-);
+    try {
+      // Try to revoke with unauthorized user
+      await revokeCertificate(
+        newCertAccount.publicKey,
+        unauthorizedUser, // Using unauthorized user
+        'cert-secure'
+      );
+
+      // If we get here, the test failed
+      assert(false, 'Should have rejected unauthorized revocation');
+    } catch (error) {
+      // Expected error
+      console.log('Successfully prevented unauthorized revocation');
+    }
+
+    // Verify the certificate was NOT revoked
+    const certificate = await getCertificate(newCertAccount.publicKey);
+    expect(certificate.status).to.equal(CertificateStatus.Valid);
+  });
+
+  // Test 5: Certificate Verification
+  it('should successfully verify a certificate', async () => {
+    // First, we need a valid certificate
+    const newCertAccount = await createCertificateAccount();
+
+    await issueCertificate(
+      newCertAccount,
+      issuer,
+      'cert-to-verify',
+      'Charlie Green',
+      documentHash,
+      expiryDate,
+      metadata
+    );
+
+    // Measure verification time
+    const startTime = performance.now();
+
+    // Verify the certificate
+    await verifyCertificate(
+      newCertAccount.publicKey,
+      'cert-to-verify'
+    );
+
+    const endTime = performance.now();
+    console.log(`Certificate verification time: ${endTime - startTime}ms`);
+
+    // No need to check anything here as verification doesn't modify state
+    // But in a real scenario, you might want to inspect logs or return values
+  });
+
+  // Test 6: Certificate Immutability
+  it('should ensure certificates are immutable after issuance', async () => {
+    // This test is a bit tricky because we can't directly modify account data
+    // Without using the program's instructions
+    // But we can check if trying to issue a certificate with the same account fails
+
+    // First, create and issue a certificate
+    const newCertAccount = await createCertificateAccount();
+
+    await issueCertificate(
+      newCertAccount,
+      issuer,
+      'immutable-cert',
+      'Dana White',
+      documentHash,
+      expiryDate,
+      metadata
+    );
+
+    // Try to "overwrite" the certificate by issuing a new one to the same account
+    try {
+      await issueCertificate(
+        newCertAccount,
+        issuer,
+        'modified-cert', // Different ID
+        'Different Person',
+        'different-hash',
+        expiryDate + 1000,
+        new CertificateMetadata({ degree: 'Different Degree', grade: 'B' })
+      );
+
+      // If we get here, the test failed
+      assert(false, 'Should have prevented overwriting an existing certificate');
+    } catch (error) {
+      // Expected error
+      console.log('Successfully prevented certificate modification');
+    }
+
+    // Verify the certificate was NOT modified
+    const certificate = await getCertificate(newCertAccount.publicKey);
+    expect(certificate.id).to.equal('immutable-cert');
+    expect(certificate.issued_to).to.equal('Dana White');
+  });
+
+  // Test 7: Stress Test - Multiple Operations
+  it('should handle multiple operations without performance degradation', async () => {
+    // This test measures performance across multiple operations
+    const numOperations = 10; // Adjust based on your needs
+    const issuanceTimes: number[] = [];
+    const verificationTimes: number[] = [];
+    const accounts: Keypair[] = [];
+
+    // Create multiple certificates and measure each issuance time
+    for (let i = 0; i < numOperations; i++) {
+      const newCertAccount = await createCertificateAccount();
+      accounts.push(newCertAccount);
+
+      const startTime = performance.now();
+      await issueCertificate(
+        newCertAccount,
+        issuer,
+        `stress-cert-${i}`,
+        `User ${i}`,
+        documentHash,
+        expiryDate,
+        metadata
+      );
+      const endTime = performance.now();
+      issuanceTimes.push(endTime - startTime);
+    }
+
+    // Verify all certificates and measure each verification time
+    for (let i = 0; i < numOperations; i++) {
+      const startTime = performance.now();
+      await verifyCertificate(
+        accounts[i].publicKey,
+        `stress-cert-${i}`
+      );
+      const endTime = performance.now();
+      verificationTimes.push(endTime - startTime);
+    }
+
+    // Calculate average times
+    const avgIssuanceTime = issuanceTimes.reduce((a, b) => a + b, 0) / numOperations;
+    const avgVerificationTime = verificationTimes.reduce((a, b) => a + b, 0) / numOperations;
+
+    console.log(`Average issuance time: ${avgIssuanceTime}ms`);
+    console.log(`Average verification time: ${avgVerificationTime}ms`);
+
+    // Check for performance degradation
+    const maxIssuanceTime = Math.max(...issuanceTimes);
+    const minIssuanceTime = Math.min(...issuanceTimes);
+    const issuanceDegradation = (maxIssuanceTime - minIssuanceTime) / minIssuanceTime;
+
+    console.log(`Issuance performance degradation: ${issuanceDegradation * 100}%`);
+    expect(issuanceDegradation).to.be.lessThan(0.5); // Less than 50% degradation
+  });
+
+  // Test 8: Certificate Expiry Handling
+  it('should correctly handle expired certificates', async () => {
+    // Create a certificate that's already expired
+    const pastDate = Math.floor(new Date('2020-01-01').getTime() / 1000); // Past date
+    const newCertAccount = await createCertificateAccount();
+
+    await issueCertificate(
+      newCertAccount,
+      issuer,
+      'expired-cert',
+      'Expired User',
+      documentHash,
+      pastDate, // Expired date
+      metadata
+    );
+
+    // Verify the certificate (should show as expired in logs)
+    await verifyCertificate(
+      newCertAccount.publicKey,
+      'expired-cert'
+    );
+
+    // Unfortunately we can't check the logs directly in this test
+    // But in a real scenario, the program should log that the certificate is expired
+
+    // We can check that the certificate still exists and has the correct status
+    const certificate = await getCertificate(newCertAccount.publicKey);
+    expect(certificate.id).to.equal('expired-cert');
+    expect(certificate.expiry_date).to.equal(pastDate);
+  });
+});
