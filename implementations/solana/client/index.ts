@@ -12,7 +12,7 @@ import {
 import { expect } from 'chai';
 import { assert } from 'console';
 import { performance } from 'perf_hooks';
-import 'mocha';
+import 'ts-mocha';
 
 const PROGRAM_ID = new PublicKey('Gw6MgNhDJGpNxdmrE959qxbBjQj9dHvMqPfdRo8EHSZT');
 
@@ -21,11 +21,13 @@ interface BorshSchema {
   fields: [string, string | BorshSchema][];
 }
 
-enum CertificateStatus {
-  Valid = 0,
-  Revoked = 1,
-  Expired = 2,
-}
+const CertificateStatus = {
+  Valid: 0,
+  Revoked: 1,
+  Expired: 2,
+} as const;
+
+type CertificateStatusType = typeof CertificateStatus[keyof typeof CertificateStatus];
 
 class CertificateMetadata {
   degree: string;
@@ -44,7 +46,7 @@ class Certificate {
   document_hash: string;
   issue_date: number;
   expiry_date: number;
-  status: CertificateStatus;
+  status: CertificateStatusType;
   metadata: CertificateMetadata;
 
   constructor(props: {
@@ -54,7 +56,7 @@ class Certificate {
     document_hash: string;
     issue_date: number;
     expiry_date: number;
-    status: CertificateStatus;
+    status: CertificateStatusType;
     metadata: CertificateMetadata;
   }) {
     this.id = props.id;
@@ -68,11 +70,13 @@ class Certificate {
   }
 }
 
-enum InstructionVariant {
-  IssueCertificate = 0,
-  RevokeCertificate = 1,
-  VerifyCertificate = 2,
-}
+const InstructionVariant = {
+  IssueCertificate: 0,
+  RevokeCertificate: 1,
+  VerifyCertificate: 2,
+} as const;
+
+type InstructionVariantType = typeof InstructionVariant[keyof typeof InstructionVariant];
 
 // Instructions
 class IssueCertificateInstruction {

@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "description": "Client for interacting with the Digital Certificate Solana program",
   "main": "index.js",
+  "type": "module",
   "scripts": {
     "start": "ts-node index.ts",
-    "test": "tsx mocha client/*.ts"
+    "test": "ts-mocha client/*.ts --timeout 60000"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.0",
@@ -15,9 +16,8 @@
   "devDependencies": {
     "@types/chai": "^5.2.1",
     "@types/mocha": "^10.0.10",
-    "mocha": "^10.0.10",
+    "ts-mocha": "^10.0.10",
     "ts-node": "^10.9.2",
-    "tsx": "^4.19.3",
     "typescript": "^5.8.3"
   }
 }
