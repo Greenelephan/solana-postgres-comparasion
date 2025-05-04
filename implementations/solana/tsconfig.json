@@ -8,7 +8,9 @@
     "strict": true,
     "outDir": "dist",
     "resolveJsonModule": true,
-    "types": ["mocha", "chai", "node"]
+    "types": ["mocha", "chai", "node"],
+    "noImplicitAny": false,
+    "strictPropertyInitialization": false,
   },
   "ts-node": {
     "compilerOptions": {
