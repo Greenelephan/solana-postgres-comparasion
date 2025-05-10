@@ -15,7 +15,7 @@ import { performance } from "perf_hooks";
 import "ts-mocha";
 
 const PROGRAM_ID = new PublicKey(
-  "29f56njtJUMwXBbKdPbeZ1Q7GwNhLvnz7eSpAMxqHrUb"
+  "4fefd4LDA1E1vKSGgBzAw7Y3gs9DovE9R7TCqs2M8YSj"
 );
 
 const CertificateStatus = {
@@ -158,6 +158,7 @@ class CertificateInstruction {
     expiry_date: number;
     metadata: CertificateMetadata;
   }): Buffer {
+    // Variant index 0 for IssueCertificate
     const data = {
       variant: 0,
       id: props.id,
@@ -168,128 +169,45 @@ class CertificateInstruction {
     };
 
     const schema = {
-      enum: [
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        }
-      ]
+      struct: {
+        variant: "u8",
+        id: "string",
+        issued_to: "string",
+        document_hash: "string",
+        expiry_date: "i64",
+        metadata: CertificateMetadata.schema,
+      },
     };
 
     return Buffer.from(borsh.serialize(schema, data));
   }
 
   static RevokeCertificate(props: { id: string }): Buffer {
-    const data = {
-      variant: 1,
-      id: props.id,
-      issued_to: "",
-      document_hash: "",
-      expiry_date: 0,
-      metadata: new CertificateMetadata({ degree: "", grade: "" })
-    };
-
     const schema = {
-      enum: [
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        }
-      ]
+      struct: {
+        variant: "u8",
+        id: "string",
+      },
     };
 
-    return Buffer.from(borsh.serialize(schema, data));
+    return Buffer.from(borsh.serialize(schema, {
+      variant: 1, // Variant index 1 for RevokeCertificate
+      id: props.id
+    }));
   }
 
   static VerifyCertificate(props: { id: string }): Buffer {
-    const data = {
-      variant: 2,
-      id: props.id,
-      issued_to: "",
-      document_hash: "",
-      expiry_date: 0,
-      metadata: new CertificateMetadata({ degree: "", grade: "" })
-    };
-
     const schema = {
-      enum: [
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        },
-        {
-          struct: {
-            id: "string",
-            issued_to: "string",
-            document_hash: "string",
-            expiry_date: "i64",
-            metadata: CertificateMetadata.schema,
-          }
-        }
-      ]
+      struct: {
+        variant: "u8",
+        id: "string",
+      },
     };
 
-    return Buffer.from(borsh.serialize(schema, data));
+    return Buffer.from(borsh.serialize(schema, {
+      variant: 2, // Variant index 2 for VerifyCertificate
+      id: props.id
+    }));
   }
 }
 

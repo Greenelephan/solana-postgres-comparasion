@@ -106,8 +106,8 @@ pub fn revoke_certificate(
     msg!("Account data length: {}", data.len());
     msg!("Account data (first 32 bytes): {:?}", &data[..32]);
     
-    // Deserialize the certificate data
-    let mut certificate = match Certificate::try_from_slice(&data) {
+    // Deserialize the certificate data - FIX: Use a mutable slice reference
+    let mut certificate = match Certificate::deserialize(&mut &data[..]) {
         Ok(cert) => {
             msg!("Certificate deserialization successful");
             cert
@@ -170,8 +170,8 @@ pub fn verify_certificate(
     msg!("Account data length: {}", data.len());
     msg!("Account data (first 32 bytes): {:?}", &data[..32]);
     
-    // Deserialize the certificate data
-    let certificate = match Certificate::try_from_slice(&data) {
+    // Deserialize the certificate data - FIX: Use a mutable slice reference
+    let certificate = match Certificate::deserialize(&mut &data[..]) {
         Ok(cert) => {
             msg!("Certificate deserialization successful");
             cert
