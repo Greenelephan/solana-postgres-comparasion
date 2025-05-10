@@ -102,19 +102,21 @@ pub fn revoke_certificate(
     }
 
     msg!("Attempting to deserialize certificate");
-    let data = certificate_account.data.borrow();
-    msg!("Account data length: {}", data.len());
-    msg!("Account data (first 32 bytes): {:?}", &data[..32]);
     
-    // Deserialize the certificate data - FIX: Use a mutable slice reference
-    let mut certificate = match Certificate::deserialize(&mut &data[..]) {
-        Ok(cert) => {
-            msg!("Certificate deserialization successful");
-            cert
-        },
-        Err(e) => {
-            msg!("Certificate deserialization failed: {:?}", e);
-            return Err(ProgramError::InvalidAccountData);
+    let mut certificate = {
+        let data = certificate_account.data.borrow();
+        msg!("Account data length: {}", data.len());
+        msg!("Account data (first 32 bytes): {:?}", &data[..32]);
+        
+        match Certificate::deserialize(&mut &data[..]) {
+            Ok(cert) => {
+                msg!("Certificate deserialization successful");
+                cert
+            },
+            Err(e) => {
+                msg!("Certificate deserialization failed: {:?}", e);
+                return Err(ProgramError::InvalidAccountData);
+            }
         }
     };
 

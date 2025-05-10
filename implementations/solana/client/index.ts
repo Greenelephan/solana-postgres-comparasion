@@ -15,7 +15,7 @@ import { performance } from "perf_hooks";
 import "ts-mocha";
 
 const PROGRAM_ID = new PublicKey(
-  "4fefd4LDA1E1vKSGgBzAw7Y3gs9DovE9R7TCqs2M8YSj"
+  "BGoohse1Eh6fDr2ymEQU9T2hNAHUKrpkoiTJkw7Kp1zE"
 );
 
 const CertificateStatus = {
