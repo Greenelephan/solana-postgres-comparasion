@@ -15,7 +15,7 @@ import { performance } from "perf_hooks";
 import "ts-mocha";
 
 const PROGRAM_ID = new PublicKey(
-  "GLpVksBnqjPVYFWkWqJm4kiB3sSTWEjb4Z2hUyB7HPGY"
+  "29f56njtJUMwXBbKdPbeZ1Q7GwNhLvnz7eSpAMxqHrUb"
 );
 
 const CertificateStatus = {
@@ -158,7 +158,6 @@ class CertificateInstruction {
     expiry_date: number;
     metadata: CertificateMetadata;
   }): Buffer {
-    // Variant index 0 for IssueCertificate
     const data = {
       variant: 0,
       id: props.id,
@@ -169,45 +168,128 @@ class CertificateInstruction {
     };
 
     const schema = {
-      struct: {
-        variant: "u8",
-        id: "string",
-        issued_to: "string",
-        document_hash: "string",
-        expiry_date: "i64",
-        metadata: CertificateMetadata.schema,
-      },
+      enum: [
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        }
+      ]
     };
 
     return Buffer.from(borsh.serialize(schema, data));
   }
 
   static RevokeCertificate(props: { id: string }): Buffer {
-    const schema = {
-      struct: {
-        variant: "u8",
-        id: "string",
-      },
+    const data = {
+      variant: 1,
+      id: props.id,
+      issued_to: "",
+      document_hash: "",
+      expiry_date: 0,
+      metadata: new CertificateMetadata({ degree: "", grade: "" })
     };
 
-    return Buffer.from(borsh.serialize(schema, {
-      variant: 1, // Variant index 1 for RevokeCertificate
-      id: props.id
-    }));
+    const schema = {
+      enum: [
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        }
+      ]
+    };
+
+    return Buffer.from(borsh.serialize(schema, data));
   }
 
   static VerifyCertificate(props: { id: string }): Buffer {
-    const schema = {
-      struct: {
-        variant: "u8",
-        id: "string",
-      },
+    const data = {
+      variant: 2,
+      id: props.id,
+      issued_to: "",
+      document_hash: "",
+      expiry_date: 0,
+      metadata: new CertificateMetadata({ degree: "", grade: "" })
     };
 
-    return Buffer.from(borsh.serialize(schema, {
-      variant: 2, // Variant index 2 for VerifyCertificate
-      id: props.id
-    }));
+    const schema = {
+      enum: [
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        },
+        {
+          struct: {
+            id: "string",
+            issued_to: "string",
+            document_hash: "string",
+            expiry_date: "i64",
+            metadata: CertificateMetadata.schema,
+          }
+        }
+      ]
+    };
+
+    return Buffer.from(borsh.serialize(schema, data));
   }
 }
 
@@ -215,33 +297,67 @@ class CertificateInstruction {
 function serializeIssueCertificate(
   instruction: IssueCertificateInstruction
 ): Buffer {
-  return CertificateInstruction.IssueCertificate({
+  console.log("Serializing IssueCertificate instruction:", {
+    id: instruction.id,
+    issued_to: instruction.issued_to,
+    document_hash: instruction.document_hash,
+    expiry_date: instruction.expiry_date,
+    metadata: instruction.metadata
+  });
+  
+  const buffer = CertificateInstruction.IssueCertificate({
     id: instruction.id,
     issued_to: instruction.issued_to,
     document_hash: instruction.document_hash,
     expiry_date: instruction.expiry_date,
     metadata: instruction.metadata,
   });
+  
+  console.log("Serialized buffer length:", buffer.length);
+  return buffer;
 }
 
 function serializeRevokeCertificate(
   instruction: RevokeCertificateInstruction
 ): Buffer {
-  return CertificateInstruction.RevokeCertificate({
+  console.log("Serializing RevokeCertificate instruction:", {
+    id: instruction.id
+  });
+  
+  const buffer = CertificateInstruction.RevokeCertificate({
     id: instruction.id,
   });
+  
+  console.log("Serialized buffer length:", buffer.length);
+  return buffer;
 }
 
 function serializeVerifyCertificate(
   instruction: VerifyCertificateInstruction
 ): Buffer {
-  return CertificateInstruction.VerifyCertificate({
+  console.log("Serializing VerifyCertificate instruction:", {
+    id: instruction.id
+  });
+  
+  const buffer = CertificateInstruction.VerifyCertificate({
     id: instruction.id,
   });
+  
+  console.log("Serialized buffer length:", buffer.length);
+  return buffer;
 }
 
 function deserializeCertificate(data: Buffer): Certificate {
-  return borsh.deserialize(Certificate.schema, data) as Certificate;
+  console.log("Deserializing certificate data, buffer length:", data.length);
+  const certificate = borsh.deserialize(Certificate.schema, data) as Certificate;
+  console.log("Deserialized certificate:", {
+    id: certificate.id,
+    issuer: certificate.issuer,
+    issued_to: certificate.issued_to,
+    status: certificate.status,
+    expiry_date: certificate.expiry_date
+  });
+  return certificate;
 }
 
 // Main test suite
@@ -510,9 +626,12 @@ describe("Certificate Program Security Tests", () => {
 
   // Test 3: Certificate Revocation
   it("should successfully revoke a certificate", async () => {
+    console.log("\n=== Starting revoke certificate test ===");
     // First, we need a valid certificate
     const newCertAccount = await createCertificateAccount();
+    console.log("Created new certificate account:", newCertAccount.publicKey.toString());
 
+    console.log("Issuing initial certificate...");
     await issueCertificate(
       newCertAccount,
       issuer,
@@ -522,10 +641,12 @@ describe("Certificate Program Security Tests", () => {
       expiryDate,
       metadata
     );
+    console.log("Initial certificate issued successfully");
 
     // Measure revocation time
     const startTime = performance.now();
 
+    console.log("Attempting to revoke certificate...");
     // Revoke the certificate
     await revokeCertificate(newCertAccount.publicKey, issuer, "cert-to-revoke");
 
@@ -533,8 +654,11 @@ describe("Certificate Program Security Tests", () => {
     console.log(`Certificate revocation time: ${endTime - startTime}ms`);
 
     // Verify the certificate was revoked
+    console.log("Fetching certificate to verify revocation...");
     const certificate = await getCertificate(newCertAccount.publicKey);
+    console.log("Certificate status after revocation:", certificate.status);
     expect(certificate.status).to.equal(CertificateStatus.Revoked);
+    console.log("=== Revoke certificate test completed ===\n");
   });
 
   // Test 4: Authentication - Unauthorized Revocation
@@ -574,9 +698,12 @@ describe("Certificate Program Security Tests", () => {
 
   // Test 5: Certificate Verification
   it("should successfully verify a certificate", async () => {
+    console.log("\n=== Starting verify certificate test ===");
     // First, we need a valid certificate
     const newCertAccount = await createCertificateAccount();
+    console.log("Created new certificate account:", newCertAccount.publicKey.toString());
 
+    console.log("Issuing certificate to verify...");
     await issueCertificate(
       newCertAccount,
       issuer,
@@ -586,17 +713,18 @@ describe("Certificate Program Security Tests", () => {
       expiryDate,
       metadata
     );
+    console.log("Certificate issued successfully");
 
     // Measure verification time
     const startTime = performance.now();
 
+    console.log("Attempting to verify certificate...");
     // Verify the certificate
     await verifyCertificate(newCertAccount.publicKey, "cert-to-verify");
 
     const endTime = performance.now();
     console.log(`Certificate verification time: ${endTime - startTime}ms`);
-
-    // No need to check anything here as verification doesn't modify state
+    console.log("=== Verify certificate test completed ===\n");
   });
 
   // Test 6: Certificate Immutability
@@ -676,26 +804,41 @@ describe("Certificate Program Security Tests", () => {
 
   // Test 8: Certificate Expiry Handling
   it("should correctly handle expired certificates", async () => {
+    console.log("\n=== Starting expired certificate test ===");
     // Create a certificate that's already expired
     const pastDate = Math.floor(new Date("2020-01-01").getTime() / 1000); // Past date
+    console.log("Using past date for expiry:", new Date(pastDate * 1000).toISOString());
+    
     const newCertAccount = await createCertificateAccount();
+    console.log("Created new certificate account:", newCertAccount.publicKey.toString());
 
+    console.log("Issuing expired certificate...");
     await issueCertificate(
       newCertAccount,
       issuer,
       "expired-cert",
       "Expired User",
       documentHash,
-      pastDate, // Expired date
+      pastDate,
       metadata
     );
+    console.log("Expired certificate issued successfully");
 
+    console.log("Verifying expired certificate...");
     // Verify the certificate
     await verifyCertificate(newCertAccount.publicKey, "expired-cert");
 
     // Check that the certificate has the correct expiry date
+    console.log("Fetching certificate to verify expiry date...");
     const certificate = await getCertificate(newCertAccount.publicKey);
+    console.log("Certificate data:", {
+      id: certificate.id,
+      expiry_date: new Date(Number(certificate.expiry_date) * 1000).toISOString(),
+      status: certificate.status
+    });
+    
     expect(certificate.id).to.equal("expired-cert");
     expect(Number(certificate.expiry_date)).to.equal(pastDate);
+    console.log("=== Expired certificate test completed ===\n");
   });
 });
