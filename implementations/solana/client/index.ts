@@ -13,10 +13,25 @@ import { expect } from "chai";
 import { assert } from "console";
 import { performance } from "perf_hooks";
 import "ts-mocha";
+import * as fs from 'fs';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
 
-const PROGRAM_ID = new PublicKey(
-  "BGoohse1Eh6fDr2ymEQU9T2hNAHUKrpkoiTJkw7Kp1zE"
-);
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const programKeypairPath = path.join(__dirname, '..', 'program-keypair.json');
+let PROGRAM_ID: PublicKey;
+
+try {
+  const programKeypairData = JSON.parse(fs.readFileSync(programKeypairPath, 'utf-8'));
+  const programKeypair = Keypair.fromSecretKey(new Uint8Array(programKeypairData));
+  PROGRAM_ID = programKeypair.publicKey;
+  console.log('Using program ID:', PROGRAM_ID.toString());
+} catch (error) {
+  console.error('Error reading program keypair:', error);
+  process.exit(1);
+}
 
 const CertificateStatus = {
   Valid: 0,

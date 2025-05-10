@@ -4,7 +4,7 @@
 
 test-ledger/
 node_modules/
-
+**/*/program-keypair.json
 **/*/node_modules
 **/*/package-lock.json
 **/*/Cargo.lock
