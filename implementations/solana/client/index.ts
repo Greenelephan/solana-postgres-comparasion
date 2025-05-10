@@ -14,104 +14,239 @@ import { assert } from "console";
 import { performance } from "perf_hooks";
 import "ts-mocha";
 
-class Assignable {
-  constructor(properties) {
-    for (const [key, value] of Object.entries(properties)) {
-      this[key] = value;
-    }
+const PROGRAM_ID = new PublicKey(
+  "GLpVksBnqjPVYFWkWqJm4kiB3sSTWEjb4Z2hUyB7HPGY"
+);
+
+const CertificateStatus = {
+  Valid: 0,
+  Revoked: 1,
+  Expired: 2,
+} as const;
+
+type CertificateStatusType =
+  (typeof CertificateStatus)[keyof typeof CertificateStatus];
+
+class CertificateMetadata {
+  degree: string;
+  grade: string;
+
+  constructor(props: { degree: string; grade: string }) {
+    this.degree = props.degree;
+    this.grade = props.grade;
   }
+
+  static schema = {
+    struct: {
+      degree: "string",
+      grade: "string",
+    },
+  };
 }
 
-enum CertificateInstruction {
-  IssueCert = 0,
-  VerifyCert = 1,
-  RevokeCert = 2,
+class Certificate {
+  id: string;
+  issuer: string;
+  issued_to: string;
+  document_hash: string;
+  issue_date: number;
+  expiry_date: number;
+  status: CertificateStatusType;
+  metadata: CertificateMetadata;
+
+  constructor(props: {
+    id: string;
+    issuer: string;
+    issued_to: string;
+    document_hash: string;
+    issue_date: number;
+    expiry_date: number;
+    status: CertificateStatusType;
+    metadata: CertificateMetadata;
+  }) {
+    this.id = props.id;
+    this.issuer = props.issuer;
+    this.issued_to = props.issued_to;
+    this.document_hash = props.document_hash;
+    this.issue_date = props.issue_date;
+    this.expiry_date = props.expiry_date;
+    this.status = props.status;
+    this.metadata = props.metadata;
+  }
+
+  static schema = {
+    struct: {
+      id: "string",
+      issuer: "string",
+      issued_to: "string",
+      document_hash: "string",
+      issue_date: "i64",
+      expiry_date: "i64",
+      status: "u8",
+      metadata: CertificateMetadata.schema,
+    },
+  };
 }
 
-class IssueCert extends Assignable {
-  instruction: CertificateInstruction;
+// Instructions - Keep these for backward compatibility
+class IssueCertificateInstruction {
   id: string;
   issued_to: string;
   document_hash: string;
   expiry_date: number;
-  metadata: string;
+  metadata: CertificateMetadata;
 
-  toBuffer() {
-    return Buffer.from(borsh.serialize(IssueCertificateSchema, this));
+  constructor(props: {
+    id: string;
+    issued_to: string;
+    document_hash: string;
+    expiry_date: number;
+    metadata: CertificateMetadata;
+  }) {
+    this.id = props.id;
+    this.issued_to = props.issued_to;
+    this.document_hash = props.document_hash;
+    this.expiry_date = props.expiry_date;
+    this.metadata = props.metadata;
   }
 
-  static fromBuffer(buffer: Buffer): IssueCert {
-    return borsh.deserialize(
-      {
-        struct: {
-          id: "string",
-          issued_to: "string",
-          document_hash: "string",
-          expiry_date: "i64",
-          metadata: {
-            struct: {
-              degree: "string",
-              grade: "string",
-            },
-          },
-        },
-      },
-      buffer
-    ) as IssueCert;
-  }
-}
-
-const IssueCertificateSchema = {
-  struct: {
-    instruction: 'u8',
-    id: "string",
-    issued_to: "string",
-    document_hash: "string",
-    expiry_date: "i64",
-    metadata: {
-      struct: {
-        degree: "string",
-        grade: "string",
-      },
+  static schema = {
+    struct: {
+      id: "string",
+      issued_to: "string",
+      document_hash: "string",
+      expiry_date: "i64",
+      metadata: CertificateMetadata.schema,
     },
-  },
-};
+  };
+}
 
-class VerifyCert extends Assignable {
-  instruction: CertificateInstruction;
+class RevokeCertificateInstruction {
   id: string;
 
-  toBuffer() {
-    return Buffer.from(borsh.serialize(VerifyCertificateSchema, this))
+  constructor(props: { id: string }) {
+    this.id = props.id;
+  }
+
+  static schema = {
+    struct: {
+      id: "string",
+    },
+  };
+}
+
+class VerifyCertificateInstruction {
+  id: string;
+
+  constructor(props: { id: string }) {
+    this.id = props.id;
+  }
+
+  static schema = {
+    struct: {
+      id: "string",
+    },
+  };
+}
+
+// NEW: Properly formatted instruction serialization that matches Rust's enum format
+class CertificateInstruction {
+  static IssueCertificate(props: {
+    id: string;
+    issued_to: string;
+    document_hash: string;
+    expiry_date: number;
+    metadata: CertificateMetadata;
+  }): Buffer {
+    // Variant index 0 for IssueCertificate
+    const data = {
+      variant: 0,
+      id: props.id,
+      issued_to: props.issued_to,
+      document_hash: props.document_hash,
+      expiry_date: props.expiry_date,
+      metadata: props.metadata,
+    };
+
+    const schema = {
+      struct: {
+        variant: "u8",
+        id: "string",
+        issued_to: "string",
+        document_hash: "string",
+        expiry_date: "i64",
+        metadata: CertificateMetadata.schema,
+      },
+    };
+
+    return Buffer.from(borsh.serialize(schema, data));
+  }
+
+  static RevokeCertificate(props: { id: string }): Buffer {
+    const schema = {
+      struct: {
+        variant: "u8",
+        id: "string",
+      },
+    };
+
+    return Buffer.from(borsh.serialize(schema, {
+      variant: 1, // Variant index 1 for RevokeCertificate
+      id: props.id
+    }));
+  }
+
+  static VerifyCertificate(props: { id: string }): Buffer {
+    const schema = {
+      struct: {
+        variant: "u8",
+        id: "string",
+      },
+    };
+
+    return Buffer.from(borsh.serialize(schema, {
+      variant: 2, // Variant index 2 for VerifyCertificate
+      id: props.id
+    }));
   }
 }
 
-const VerifyCertificateSchema = {
-  struct: {
-    instruction: 'u8',
-    id: 'string',
-  },
-};
-
-class RevokeCert extends Assignable {
-  instruction: CertificateInstruction;
-  id: string;
-
-  toBuffer() {
-    return Buffer.from(borsh.serialize(RevokeCertificateSchema, this))
-  }
+// Helper functions for serialization
+function serializeIssueCertificate(
+  instruction: IssueCertificateInstruction
+): Buffer {
+  return CertificateInstruction.IssueCertificate({
+    id: instruction.id,
+    issued_to: instruction.issued_to,
+    document_hash: instruction.document_hash,
+    expiry_date: instruction.expiry_date,
+    metadata: instruction.metadata,
+  });
 }
 
-const RevokeCertificateSchema = {
-  struct: {
-    instruction: 'u8',
-    id: 'string',
-  },
-};
+function serializeRevokeCertificate(
+  instruction: RevokeCertificateInstruction
+): Buffer {
+  return CertificateInstruction.RevokeCertificate({
+    id: instruction.id,
+  });
+}
 
+function serializeVerifyCertificate(
+  instruction: VerifyCertificateInstruction
+): Buffer {
+  return CertificateInstruction.VerifyCertificate({
+    id: instruction.id,
+  });
+}
+
+function deserializeCertificate(data: Buffer): Certificate {
+  return borsh.deserialize(Certificate.schema, data) as Certificate;
+}
+
+// Main test suite
 describe("Certificate Program Security Tests", () => {
-  const programId = PublicKey.unique();
-
+  const connection = new Connection("http://localhost:8899", "confirmed");
   let payer: Keypair;
   let issuer: Keypair;
   let unauthorizedUser: Keypair;
@@ -129,11 +264,14 @@ describe("Certificate Program Security Tests", () => {
     grade: "A",
   });
 
-  beforeEach(async () => {
+  // Setup: run before all tests
+  before(async () => {
+    // Initialize keypairs
     payer = Keypair.generate();
     issuer = Keypair.generate();
     unauthorizedUser = Keypair.generate();
 
+    // Airdrop SOL to the payer
     const airdropSignature = await connection.requestAirdrop(
       payer.publicKey,
       10 * LAMPORTS_PER_SOL
@@ -401,6 +539,7 @@ describe("Certificate Program Security Tests", () => {
 
   // Test 4: Authentication - Unauthorized Revocation
   it("should prevent certificate revocation by unauthorized users", async () => {
+    // First, we need a valid certificate
     const newCertAccount = await createCertificateAccount();
 
     await issueCertificate(
