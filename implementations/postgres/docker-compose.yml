@@ -1,13 +1,29 @@
-version: '3'
+version: '3.8'
+
 services:
   postgres:
-    image: postgres:latest
+    image: postgres:14
     environment:
-      POSTGRES_PASSWORD: secure_password
-      POSTGRES_USER: certadmin
       POSTGRES_DB: certificates
+      POSTGRES_USER: certadmin
+      POSTGRES_PASSWORD: secure_password
     ports:
       - "5432:5432"
     volumes:
       - ./init-scripts:/docker-entrypoint-initdb.d
-      - ./postgres-data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
+    command: 
+      - "postgres"
+      - "-c"
+      - "max_connections=1000"
+      - "-c"
+      - "shared_buffers=2GB"
+      - "-c"
+      - "work_mem=64MB"
+      - "-c"
+      - "maintenance_work_mem=512MB"
+      - "-c"
+      - "effective_cache_size=6GB"
+
+volumes:
+  postgres_data:

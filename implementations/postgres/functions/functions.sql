@@ -1,98 +1,223 @@
-CREATE OR REPLACE FUNCTION create_certificate(
-    p_id VARCHAR(100),
+-- Function to create a new certificate
+CREATE OR REPLACE FUNCTION certificate_system.create_certificate(
+    p_cert_id VARCHAR(255),
     p_issuer_id INTEGER,
     p_issued_to_id INTEGER,
-    p_document_hash VARCHAR(255),
-    p_expiry_date TIMESTAMP,
+    p_document_hash VARCHAR(64),
+    p_expiry_date TIMESTAMP WITH TIME ZONE,
     p_signature VARCHAR(255),
     p_metadata JSONB
-) RETURNS VARCHAR(100) AS $$
+) RETURNS VARCHAR(255) AS $$
 DECLARE
-    v_result VARCHAR(100);
+    v_issuer_role VARCHAR(50);
+    v_current_hash VARCHAR(64);
+    v_previous_hash VARCHAR(64);
 BEGIN
-    -- Check if a cert with this id already exists
-    IF EXISTS (SELECT 1 FROM certificates WHERE id = p_id) THEN
-        RAISE EXCEPTION 'Certificate with the ID % already exists', p_id;
+    -- Check if issuer has proper role
+    SELECT role INTO v_issuer_role
+    FROM certificate_system.users
+    WHERE id = p_issuer_id;
+
+    IF v_issuer_role != 'issuer' AND v_issuer_role != 'admin' THEN
+        RAISE EXCEPTION 'User does not have permission to issue certificates';
     END IF;
 
-    -- Certificate insertion
-    INSERT INTO certificates (
+    -- Insert certificate
+    INSERT INTO certificate_system.certificates (
         id, issuer_id, issued_to_id, document_hash,
-        issue_date, expiry_date, signature, metadata
+        expiry_date, signature, metadata, status
     ) VALUES (
-        p_id, p_issuer_id, p_issued_to_id, p_document_hash,
-        CURRENT_TIMESTAMP, p_expiry_date, p_signature, p_metadata
-    ) RETURNING id INTO v_result;
+        p_cert_id, p_issuer_id, p_issued_to_id, p_document_hash,
+        p_expiry_date, p_signature, p_metadata, 'valid'
+    );
 
-    RETURN v_result;
+    -- Get the latest hash from the chain
+    SELECT current_hash INTO v_previous_hash
+    FROM certificate_system.hash_chain
+    ORDER BY id DESC
+    LIMIT 1;
+
+    -- Calculate new hash
+    v_current_hash := encode(
+        digest(
+            p_cert_id || p_document_hash || p_signature || COALESCE(v_previous_hash, ''),
+            'sha256'
+        ),
+        'hex'
+    );
+
+    -- Add to hash chain
+    INSERT INTO certificate_system.hash_chain (
+        previous_hash, current_hash, certificate_id
+    ) VALUES (
+        v_previous_hash, v_current_hash, p_cert_id
+    );
+
+    -- Log the creation
+    INSERT INTO certificate_system.certificate_history (
+        certificate_id, action, action_by, new_status, metadata
+    ) VALUES (
+        p_cert_id, 'CREATE', p_issuer_id, 'valid', p_metadata
+    );
+
+    RETURN p_cert_id;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION verify_certificate(
-    p_certificate_id VARCHAR(100)
+-- Function to verify a certificate
+CREATE OR REPLACE FUNCTION certificate_system.verify_certificate(
+    p_cert_id VARCHAR(255)
 ) RETURNS TABLE (
     exists_flag BOOLEAN,
     is_valid BOOLEAN,
-    issuer_id INTEGER,
-    issued_to_id INTEGER,
-    document_hash VARCHAR(255),
-    issue_date TIMESTAMP,
-    expiry_date TIMESTAMP,
-    status VARCHAR(50)
+    issuer_name VARCHAR(255),
+    issued_to_name VARCHAR(255),
+    document_hash VARCHAR(64),
+    issue_date TIMESTAMP WITH TIME ZONE,
+    expiry_date TIMESTAMP WITH TIME ZONE,
+    status VARCHAR(20),
+    metadata JSONB
 ) AS $$
 BEGIN
     RETURN QUERY
-    SELECT
-        TRUE as exists_flag,
-        (status = 'valid' AND (expiry_date IS NULL OR expiry_date > CURRENT_TIMESTAMP)) as is_valid,
-        c.issuer_id,
-        c.issued_to_id,
+    SELECT 
+        TRUE,
+        CASE 
+            WHEN c.status = 'valid' AND 
+                 (c.expiry_date IS NULL OR c.expiry_date > CURRENT_TIMESTAMP)
+            THEN TRUE
+            ELSE FALSE
+        END,
+        i.name,
+        r.name,
         c.document_hash,
         c.issue_date,
         c.expiry_date,
-        c.status
-    FROM certificates c
-    WHERE c.id = p_certificate_id;
-
-    -- If the record not found, return a single line with exists_flag = FALSE
-    IF NOT FOUND THEN
-        RETURN QUERY SELECT
-            FALSE, FALSE, NULL, NULL, NULL, NULL, NULL, NULL;
-    END IF;
+        c.status,
+        c.metadata
+    FROM certificate_system.certificates c
+    JOIN certificate_system.users i ON c.issuer_id = i.id
+    JOIN certificate_system.users r ON c.issued_to_id = r.id
+    WHERE c.id = p_cert_id;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION revoke_certificate(
-    p_certificate_id VARCHAR(100),
+-- Function to revoke a certificate
+CREATE OR REPLACE FUNCTION certificate_system.revoke_certificate(
+    p_cert_id VARCHAR(255),
     p_revoked_by INTEGER
 ) RETURNS BOOLEAN AS $$
 DECLARE
     v_issuer_id INTEGER;
+    v_revoker_role VARCHAR(50);
+    v_current_hash VARCHAR(64);
+    v_previous_hash VARCHAR(64);
 BEGIN
-    -- Get ID of an issuer
-    SELECT issuer_id INTO v_issuer_id FROM certificates WHERE id = p_certificate_id;
+    -- Get certificate issuer
+    SELECT issuer_id INTO v_issuer_id
+    FROM certificate_system.certificates
+    WHERE id = p_cert_id;
 
-    -- Check if a cert already exists
-    IF v_issuer_id IS NULL THEN
-        RAISE EXCEPTION 'Certificate with ID % does not exists', p_certificate_id;
+    -- Check if revoker has permission
+    SELECT role INTO v_revoker_role
+    FROM certificate_system.users
+    WHERE id = p_revoked_by;
+
+    IF v_revoker_role != 'admin' AND p_revoked_by != v_issuer_id THEN
+        RAISE EXCEPTION 'User does not have permission to revoke this certificate';
     END IF;
 
-    -- Check revocation rights (only an issuer can revoke)
-    IF v_issuer_id != p_revoked_by THEN
-        RAISE EXCEPTION 'Only an issuer can revoke a certificate';
-    END IF;
+    -- Update certificate status
+    UPDATE certificate_system.certificates
+    SET status = 'revoked'
+    WHERE id = p_cert_id;
 
-    -- Check if a cert is already revoked
-    IF EXISTS (SELECT 1 FROM certificates WHERE id = p_certificate_id AND status = 'revoked') THEN
-        RAISE EXCEPTION 'A certificate is already revoked';
-    END IF;
+    -- Get the latest hash
+    SELECT current_hash INTO v_previous_hash
+    FROM certificate_system.hash_chain
+    ORDER BY id DESC
+    LIMIT 1;
 
-    -- Refresh a certificate status
-    UPDATE certificates SET
-        status = 'revoked',
-        last_updated = CURRENT_TIMESTAMP
-    WHERE id = p_certificate_id;
+    -- Calculate new hash for revocation
+    v_current_hash := encode(
+        digest(
+            p_cert_id || 'revoked' || CURRENT_TIMESTAMP::TEXT || COALESCE(v_previous_hash, ''),
+            'sha256'
+        ),
+        'hex'
+    );
+
+    -- Add to hash chain
+    INSERT INTO certificate_system.hash_chain (
+        previous_hash, current_hash, certificate_id
+    ) VALUES (
+        v_previous_hash, v_current_hash, p_cert_id
+    );
+
+    -- Log the revocation
+    INSERT INTO certificate_system.certificate_history (
+        certificate_id, action, action_by, previous_status, new_status
+    ) VALUES (
+        p_cert_id, 'REVOKE', p_revoked_by, 'valid', 'revoked'
+    );
 
     RETURN TRUE;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to verify hash chain integrity
+CREATE OR REPLACE FUNCTION certificate_system.verify_hash_chain_integrity()
+RETURNS TABLE (
+    is_valid BOOLEAN,
+    violation_block_id INTEGER
+) AS $$
+DECLARE
+    v_previous_hash VARCHAR(64);
+    v_current_hash VARCHAR(64);
+    v_block_id INTEGER;
+BEGIN
+    FOR v_block_id, v_current_hash, v_previous_hash IN
+        SELECT id, current_hash, previous_hash
+        FROM certificate_system.hash_chain
+        ORDER BY id
+    LOOP
+        IF v_previous_hash IS NOT NULL THEN
+            IF v_current_hash != encode(
+                digest(
+                    v_block_id::TEXT || v_previous_hash,
+                    'sha256'
+                ),
+                'hex'
+            ) THEN
+                RETURN QUERY SELECT FALSE, v_block_id;
+                RETURN;
+            END IF;
+        END IF;
+    END LOOP;
+
+    RETURN QUERY SELECT TRUE, NULL::INTEGER;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to get certificate statistics
+CREATE OR REPLACE FUNCTION certificate_system.get_certificate_stats()
+RETURNS TABLE (
+    total_certificates BIGINT,
+    valid_certificates BIGINT,
+    revoked_certificates BIGINT,
+    expired_certificates BIGINT,
+    avg_issuance_time INTERVAL,
+    total_issuers BIGINT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        COUNT(*)::BIGINT,
+        COUNT(*) FILTER (WHERE status = 'valid')::BIGINT,
+        COUNT(*) FILTER (WHERE status = 'revoked')::BIGINT,
+        COUNT(*) FILTER (WHERE status = 'expired')::BIGINT,
+        AVG(updated_at - created_at),
+        COUNT(DISTINCT issuer_id)::BIGINT
+    FROM certificate_system.certificates;
 END;
 $$ LANGUAGE plpgsql;
