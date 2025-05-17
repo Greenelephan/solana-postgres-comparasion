@@ -1,17 +1,15 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:14
     environment:
-      POSTGRES_DB: certificates
+      POSTGRES_DB: certificates_default
       POSTGRES_USER: certadmin
       POSTGRES_PASSWORD: secure_password
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - ./init-scripts:/docker-entrypoint-initdb.d
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data_default:/var/lib/postgresql/data
     command: 
       - "postgres"
       - "-c"
@@ -26,4 +24,4 @@ services:
       - "effective_cache_size=6GB"
 
 volumes:
-  postgres_data:
+  postgres_data_default: 
