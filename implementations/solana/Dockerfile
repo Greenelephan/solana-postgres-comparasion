@@ -1,6 +1,6 @@
 FROM ubuntu:22.04
 
-# Prevent interactive prompts during package installation
+# Prevent interactive prompts during installation
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Install dependencies
@@ -14,53 +14,33 @@ RUN apt-get update && apt-get install -y \
     libssl-dev \
     curl \
     git \
-    wget \
-    tar \
-    unzip \
-    ca-certificates \
-    python3 \
     nodejs \
-    npm
+    npm \
+    python3 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Install Rust
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 ENV PATH="/root/.cargo/bin:${PATH}"
-
-# Add Solana BPF tools to cargo
-RUN rustup component add rustfmt && \
-    rustup target add wasm32-unknown-unknown && \
-    rustup target add wasm32-wasip1 && \
-    rustup default stable
+RUN rustup component add rustfmt clippy
 
 # Install Solana CLI
-RUN sh -c "$(curl -sSfL https://release.solana.com/v2.1.21/install)" && \
-    echo 'export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"' >> ~/.bashrc
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)" && \
+    mkdir -p /usr/local/bin/ && \
+    mv /root/.local/share/solana/install/active_release/bin/* /usr/local/bin/
 
-ENV PATH="/root/.local/share/solana/install/active_release/bin:${PATH}"
+# Add Solana to PATH
+ENV PATH="/usr/local/bin:${PATH}"
+
+# Install yarn
+RUN npm install --global yarn
 
 # Set working directory
 WORKDIR /app
 
-# Copy project files
-COPY Cargo.toml Cargo.lock ./
-COPY src/ ./src/
-COPY package.json package-lock.json tsconfig.json ./
-COPY client/ ./client/
-COPY program-keypair.json ./
-COPY cicd.sh ./
+# Create local test validator config
+RUN mkdir -p /root/.config/solana/cli
+RUN echo "---\njson_rpc_url: http://127.0.0.1:8899\nwebsocket_url: ws://127.0.0.1:8900\nkeypath: ~\ncommitment: confirmed" > /root/.config/solana/cli/config.yml
 
-# Make script executable
-RUN chmod +x cicd.sh
-
-# Install Node.js dependencies
-RUN npm ci
-
-# Create and configure the test ledger directory
-RUN mkdir -p test-ledger
-
-# Default command: run Solana test validator and deploy program
-CMD solana-test-validator --reset --quiet & \
-    sleep 5 && \
-    ./cicd.sh && \
-    echo "Solana program deployed. Running in test mode..." && \
-    tail -f /dev/null
+# Default command
+CMD ["/bin/bash"]

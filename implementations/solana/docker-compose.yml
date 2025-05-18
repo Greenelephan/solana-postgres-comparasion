@@ -1,8 +1,28 @@
 services:
   solana:
     build: .
+    platform: linux/amd64
     ports:
       - "8899:8899"  # Solana RPC port
       - "8900:8900"  # Solana websocket port
     volumes:
-      - ./test-ledger:/app/test-ledger
+      - ./:/app
+      - solana-ledger:/app/test-ledger
+    environment:
+      - RUST_BACKTRACE=1
+    command: >
+      bash -c "
+        solana-test-validator --quiet &
+        # Keep the container running
+        tail -f /dev/null"
+    tty: true
+    stdin_open: true
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G  
+
+volumes:
+  solana-ledger:
