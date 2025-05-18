@@ -2,7 +2,7 @@ services:
   solana:
     build: .
     ports:
-      - "8899:8899"
+      - "8899:8899"  # Solana RPC port
+      - "8900:8900"  # Solana websocket port
     volumes:
-      - ./:/solana
-    command: solana-test-validator --ledger /solana/test-ledger --reset 
+      - ./test-ledger:/app/test-ledger
