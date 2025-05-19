@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "description": "Client for interacting with the Digital Certificate Solana program",
   "main": "index.js",
-  "type": "module",
   "scripts": {
     "start": "ts-node index.ts",
     "test": "ts-mocha client/*.ts --timeout 60000"

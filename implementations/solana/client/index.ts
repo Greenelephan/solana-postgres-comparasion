@@ -15,10 +15,6 @@ import { performance } from "perf_hooks";
 import "ts-mocha";
 import * as fs from 'fs';
 import * as path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const programKeypairPath = path.join(__dirname, '..', 'program-keypair.json');
 let PROGRAM_ID: PublicKey;
@@ -237,7 +233,7 @@ function serializeIssueCertificate(
     expiry_date: instruction.expiry_date,
     metadata: instruction.metadata,
   });
-  
+
   return buffer;
 }
 
@@ -247,7 +243,7 @@ function serializeRevokeCertificate(
   const buffer = CertificateInstruction.RevokeCertificate({
     id: instruction.id,
   });
-  
+
   return buffer;
 }
 
@@ -257,7 +253,7 @@ function serializeVerifyCertificate(
   const buffer = CertificateInstruction.VerifyCertificate({
     id: instruction.id,
   });
-  
+
   return buffer;
 }
 
@@ -641,7 +637,7 @@ describe("Certificate Program Performance Tests", () => {
 
     for (let i = 0; i < concurrentCount; i++) {
       const certAccount = await createCertificateAccount();
-      
+
       const promise = issueCertificate(
         certAccount,
         issuer,
@@ -658,7 +654,7 @@ describe("Certificate Program Performance Tests", () => {
         results.errors.push({ id: `concurrent-cert-${i}`, error: error.message });
         return { status: 'failed', id: `concurrent-cert-${i}`, error };
       });
-      
+
       issuancePromises.push(promise);
     }
 
@@ -685,7 +681,7 @@ describe("Certificate Program Performance Tests", () => {
     console.log(`Sequential time: ${sequentialEnd - sequentialStart}ms`);
     console.log(`Speedup factor: ${((sequentialEnd - sequentialStart) / (endTime - startTime)).toFixed(2)}x`);
     console.log(`Success rate: ${results.success}/${concurrentCount} (${(results.success/concurrentCount*100).toFixed(2)}%)`);
-    
+
     expect(results.success / concurrentCount).to.be.greaterThan(0.8);
   });
 
@@ -699,7 +695,7 @@ describe("Certificate Program Performance Tests", () => {
         year: number;
       };
     }
-    
+
     const certificates: CertificateData[] = [];
     const testData = [
       { degree: "Computer Science", grade: "A", year: 2023 },
@@ -715,7 +711,7 @@ describe("Certificate Program Performance Tests", () => {
         degree: testData[i].degree,
         grade: testData[i].grade
       });
-      
+
       await issueCertificate(
         certAccount,
         issuer,
@@ -725,7 +721,7 @@ describe("Certificate Program Performance Tests", () => {
         Math.floor(new Date(`${testData[i].year + 5}-01-01`).getTime() / 1000),
         metadata
       );
-      
+
       certificates.push({
         account: certAccount.publicKey,
         data: testData[i]
@@ -733,29 +729,29 @@ describe("Certificate Program Performance Tests", () => {
     }
 
     const startTime = performance.now();
-    
+
     const allCertificateAccounts = await Promise.all(
       certificates.map(cert => connection.getAccountInfo(cert.account))
     );
-    
+
     const allCertificates = allCertificateAccounts.map((accountInfo, index) => {
       if (!accountInfo) return null;
       const certificate = deserializeCertificate(Buffer.from(accountInfo.data));
       return { ...certificate, metadata: certificates[index].data };
     }).filter(cert => cert !== null);
-    
-    const filtered = allCertificates.filter(cert => 
-      cert.metadata.degree === "Computer Science" && 
+
+    const filtered = allCertificates.filter(cert =>
+      cert.metadata.degree === "Computer Science" &&
       cert.metadata.grade === "A"
     );
-    
+
     const endTime = performance.now();
-    
+
     console.log("\n=== Query Performance Analysis ===");
     console.log(`Total certificates: ${allCertificates.length}`);
     console.log(`Filtered results: ${filtered.length}`);
     console.log(`Query time: ${endTime - startTime}ms`);
-    
+
     expect(filtered.length).to.be.greaterThan(0);
   });
 });
@@ -941,13 +937,13 @@ describe("Certificate Program Cost Analysis Tests", () => {
       await op.operation();
       const balanceAfter = await connection.getBalance(payer.publicKey);
       const cost = balanceBefore - balanceAfter;
-      
+
       operations.push({
         operation: op.name,
         cost: cost,
         costInSOL: cost / LAMPORTS_PER_SOL
       });
-      
+
       totalLamports += cost;
     }
 
@@ -970,7 +966,7 @@ describe("Certificate Program Cost Analysis Tests", () => {
   // Storage Cost Tests
   it("should measure storage efficiency", async () => {
     const certAccount = await createCertificateAccount();
-    
+
     await issueCertificate(
       certAccount,
       issuer,
@@ -980,19 +976,19 @@ describe("Certificate Program Cost Analysis Tests", () => {
       expiryDate,
       metadata
     );
-    
+
     const accountInfo = await connection.getAccountInfo(certAccount.publicKey);
-    
+
     if (accountInfo) {
       const certificate = deserializeCertificate(Buffer.from(accountInfo.data));
       const serializedCert = borsh.serialize(Certificate.schema, certificate);
       const rentExemption = await connection.getMinimumBalanceForRentExemption(accountInfo.data.length);
-      
+
       console.log("\n=== Storage Efficiency Analysis ===");
       console.log(`Account size: ${accountInfo.data.length} bytes`);
       console.log(`Storage cost: ${rentExemption} lamports (${(rentExemption/LAMPORTS_PER_SOL).toFixed(6)} SOL)`);
     }
-    
+
     expect(accountInfo).to.not.be.null;
   });
 });
@@ -1160,7 +1156,7 @@ describe("Certificate Program Functional Tests", () => {
   it("should handle certificate expiration correctly", async () => {
     const expiredDate = Math.floor(Date.now() / 1000) - 86400;
     const certAccount = await createCertificateAccount();
-    
+
     await issueCertificate(
       certAccount,
       issuer,
@@ -1170,10 +1166,10 @@ describe("Certificate Program Functional Tests", () => {
       expiredDate,
       metadata
     );
-    
+
     await verifyCertificate(certAccount.publicKey, "expired-test");
     const certificate = await getCertificate(certAccount.publicKey);
-    
+
     console.log("\n=== Expiration Analysis ===");
     console.log(`Expiry date: ${new Date(Number(certificate.expiry_date) * 1000).toISOString()}`);
     console.log(`Current date: ${new Date().toISOString()}`);
@@ -1198,7 +1194,7 @@ describe("Certificate Program Functional Tests", () => {
         expiration: "Can use triggers/cron for automation"
       }
     };
-    
+
     console.log("\n=== Technology Comparison Summary ===");
     console.log(JSON.stringify(summary, null, 2));
   });
