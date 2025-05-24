@@ -1,5 +1,3 @@
--- Fixed hash chain functions that work with the existing schema
-
 CREATE OR REPLACE FUNCTION certificate_system.calculate_hash(data TEXT) RETURNS VARCHAR(255) AS $$
 BEGIN
     RETURN encode(sha256(data::bytea), 'hex');
