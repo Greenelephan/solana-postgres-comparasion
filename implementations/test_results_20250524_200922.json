@@ -1,0 +1,109 @@
+{
+  "default_implementation": {
+    "security": {
+      "access_control": {
+        "unauthorized_access_blocked": true,
+        "error_message": "ERROR:  insert or update on table \"certificate_log\" violates foreign key constraint \"certificate_log_certificate_id_fkey\"\nDETAIL:  Key (certificate_id)=(test-unauthorized) is not present in table \"certificates\".\nCONTEXT:  SQL statement \"INSERT INTO certificate_default.certificate_log (\n        certificate_id, action, action_by, old_status, new_status, old_document_hash, new_document_hash\n    ) VALUES (\n        p_cert_id, 'REVOKE', p_revoked_by, v_old_status, 'revoked', v_old_hash, v_old_hash\n    )\"\nPL/pgSQL function certificate_default.revoke_certificate(character varying,integer) line 24 at SQL statement\n"
+      },
+      "audit_trail": {
+        "log_entries_count": 102,
+        "audit_trail_exists": true
+      }
+    },
+    "performance": {
+      "concurrent_processing": {
+        "total_operations": 200,
+        "total_time_seconds": 3.957322120666504,
+        "throughput_ops_per_second": 50.53922675526737,
+        "average_latency_ms": 194.13249492645264,
+        "median_latency_ms": 194.33915615081787,
+        "p95_latency_ms": 229.06184196472168,
+        "max_latency_ms": 254.608154296875,
+        "min_latency_ms": 153.48386764526367
+      }
+    },
+    "cost": {
+      "storage": {
+        "certificates_table_size": "104 kB",
+        "users_table_size": "24 kB",
+        "total_database_size": "8921 kB"
+      },
+      "record_count": 301
+    },
+    "query_performance": {
+      "simple_read_avg_ms": 195.165753364563,
+      "simple_read_median_ms": 195.37758827209473,
+      "complex_query_avg_ms": 200.68979263305664,
+      "complex_query_median_ms": 201.01892948150635
+    }
+  },
+  "security_enhanced_implementation": {
+    "security": {
+      "access_control": {
+        "unauthorized_access_blocked": true,
+        "error_message": "ERROR:  insert or update on table \"hash_chain\" violates foreign key constraint \"hash_chain_certificate_id_fkey\"\nDETAIL:  Key (certificate_id)=(test-unauthorized) is not present in table \"certificates\".\nCONTEXT:  SQL statement \"INSERT INTO certificate_system.hash_chain (\n        previous_hash, current_hash, certificate_id\n    ) VALUES (\n        v_previous_hash, v_current_hash, p_cert_id\n    )\"\nPL/pgSQL function certificate_system.revoke_certificate(character varying,integer) line 43 at SQL statement\n"
+      },
+      "audit_trail": {
+        "log_entries_count": 102,
+        "audit_trail_exists": true
+      }
+    },
+    "performance": {
+      "concurrent_processing": {
+        "total_operations": 200,
+        "total_time_seconds": 3.9532690048217773,
+        "throughput_ops_per_second": 50.591042440082184,
+        "average_latency_ms": 193.5158896446228,
+        "median_latency_ms": 192.12400913238525,
+        "p95_latency_ms": 229.85219955444336,
+        "max_latency_ms": 253.0057430267334,
+        "min_latency_ms": 154.30808067321777
+      }
+    },
+    "cost": {
+      "storage": {
+        "certificates_table_size": "208 kB",
+        "users_table_size": "48 kB",
+        "total_database_size": "9361 kB"
+      },
+      "record_count": 301
+    },
+    "query_performance": {
+      "simple_read_avg_ms": 192.17512130737305,
+      "simple_read_median_ms": 193.44234466552734,
+      "complex_query_avg_ms": 199.03340339660645,
+      "complex_query_median_ms": 198.99845123291016
+    }
+  },
+  "comparison_report": {
+    "timestamp": "2025-05-24T20:09:22.091812",
+    "comparison": {
+      "security": {
+        "default_has_access_control": true,
+        "enhanced_has_access_control": true,
+        "enhanced_has_hash_chain": false,
+        "audit_trail_comparison": {
+          "default_entries": 102,
+          "enhanced_entries": 102
+        }
+      },
+      "performance": {
+        "throughput_comparison": {
+          "default_ops_per_sec": 50.53922675526737,
+          "enhanced_ops_per_sec": 50.591042440082184,
+          "performance_overhead_ratio": 1.0010252567785758
+        },
+        "latency_comparison": {
+          "default_avg_latency_ms": 194.13249492645264,
+          "enhanced_avg_latency_ms": 193.5158896446228,
+          "latency_overhead_ms": -0.616605281829834
+        }
+      },
+      "cost": {},
+      "query_performance": {
+        "simple_read_overhead_ms": -2.9906320571899414,
+        "complex_query_overhead_ms": -1.6563892364501953
+      }
+    }
+  }
+}
