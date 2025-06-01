@@ -15,19 +15,21 @@ RUN apt-get update && apt-get install -y \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 20
+# Install Node.js 20 (latest LTS)
 RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     apt-get install -y nodejs && \
     rm -rf /var/lib/apt/lists/*
 
-# Install Rust
-ENV RUST_VERSION=1.75.0
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain $RUST_VERSION
+# Install latest stable Rust
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-# Install Solana CLI
-ENV SOLANA_VERSION=1.18.26
-RUN sh -c "$(curl -sSfL https://release.anza.xyz/v${SOLANA_VERSION}/install)" && \
+# Update Rust to latest and add required components
+RUN rustup update && \
+    rustup component add rust-src
+
+# Install latest Solana CLI
+RUN sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)" && \
     mkdir -p /usr/local/bin/ && \
     mv /root/.local/share/solana/install/active_release/bin/* /usr/local/bin/
 ENV PATH="/usr/local/bin:${PATH}"
@@ -36,7 +38,7 @@ WORKDIR /app
 
 # Copy package files and install dependencies
 COPY package*.json ./
-RUN npm ci
+RUN npm install
 
 # Copy project files
 COPY . .
