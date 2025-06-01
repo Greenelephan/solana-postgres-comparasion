@@ -1577,7 +1577,7 @@ describe("Certificate Program Functional Tests (Enhanced)", () => {
     console.log("\n=== Expiration Analysis (Enhanced) ===");
     console.log(`Expiry date: ${new Date(Number(certificate.expiry_date) * 1000).toISOString()}`);
     console.log(`Current date: ${new Date().toISOString()}`);
-    console.log(`Is expired: ${BigInt(Date.now() / 1000) > certificate.expiry_date}`);
+    console.log(`Is expired: ${BigInt(Math.floor(Date.now() / 1000)) > certificate.expiry_date}`);
     console.log(`Certificate status: ${certificate.status === CertificateStatus.Valid ? 'Valid' : 'Invalid'}`);
     
     // The program checks expiration during verification, not issuance
