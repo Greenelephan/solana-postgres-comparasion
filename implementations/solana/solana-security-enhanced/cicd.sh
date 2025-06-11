@@ -14,4 +14,4 @@ echo "Building Solana program..."
 cargo build-sbf --manifest-path=./Cargo.toml
 echo "Setting Solana config to use localhost..."
 solana config set --url http://127.0.0.1:8899
-solana program deploy ./target/sbf-solana-solana/release/solana.so --program-id program-keypair.json
+solana program deploy ./target/sbf-solana-solana/release/solana_security_enhanced.so --program-id program-keypair.json
