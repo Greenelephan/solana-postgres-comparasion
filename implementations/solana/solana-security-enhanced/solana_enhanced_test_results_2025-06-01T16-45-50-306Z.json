@@ -1,0 +1,70 @@
+{
+  "timestamp": "2025-06-01T16:45:50.306Z",
+  "solana_enhanced_implementation": {
+    "security": {
+      "access_control": {
+        "unauthorized_access_blocked": true,
+        "error_message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5. \nLogs: \n[\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a invoke [1]\",\n  \"Program log: Certificate Program - Processing instruction\",\n  \"Program log: Processing instruction: IssueCertificate { id: \\\"fake-cert-123\\\", issued_to: \\\"Jane Doe\\\", document_hash: \\\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\\", expiry_date: 1831507200, metadata: CertificateMetadata { degree: \\\"Computer Science\\\", grade: \\\"A\\\", institution: \\\"University of Example\\\" } }\",\n  \"Program log: Routing to issue_certificate\",\n  \"Program log: Starting issue_certificate instruction - Security Enhanced\",\n  \"Program log: Issuer 7EeJsGxDUaofYv3kZDpEd8kL8C5MjG8wSzNMLmJ593KA is not authorized\",\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a consumed 18860 of 200000 compute units\",\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a failed: custom program error: 0x5\"\n]. \nCatch the `SendTransactionError` and call `getLogs()` on it for full details."
+      },
+      "immutability": {
+        "data_tamper_prevention": true,
+        "certificate_modification_blocked": true
+      },
+      "audit_trail": {
+        "transaction_history_available": true,
+        "total_transactions": 10
+      }
+    },
+    "performance": {
+      "concurrent_processing": {
+        "total_operations": 10,
+        "total_time_seconds": 4.5160414079999995,
+        "throughput_ops_per_second": 2.2143286778295193,
+        "average_latency_ms": 451.6041407999999,
+        "median_latency_ms": 451.6041407999999,
+        "p95_latency_ms": 541.9249689599999,
+        "max_latency_ms": 4516.041407999999,
+        "min_latency_ms": 3612.8331263999994
+      }
+    },
+    "cost": {
+      "transaction_costs": {
+        "average_transaction_fee_lamports": 10480880,
+        "average_transaction_fee_sol": 0.01048088,
+        "estimated_monthly_cost_usd": 1048.0880000000002
+      },
+      "record_count": 4,
+      "storage_costs": {
+        "account_rent_lamports": 11330880,
+        "account_rent_sol": 0.01133088,
+        "account_size_bytes": 1500
+      }
+    },
+    "query_performance": {
+      "account_fetch_avg_ms": 2.9320394000002126,
+      "account_fetch_median_ms": 2.9320394000002126,
+      "batch_fetch_avg_ms": 14.660197000001062,
+      "batch_fetch_median_ms": 14.660197000001062
+    }
+  },
+  "comparison_notes": {
+    "implementation_type": "Solana Enhanced (Security-focused)",
+    "security": {
+      "access_control": "Role-based access control with authority management",
+      "immutability": "Enhanced validation and state management",
+      "audit_trail": "Comprehensive logging with revocation timestamps"
+    },
+    "performance": {
+      "throughput": "2.21 ops/sec",
+      "latency": "451.60ms average"
+    },
+    "cost": {
+      "transaction_model": "Higher storage costs due to additional security fields",
+      "cost_predictability": "Additional authority management operations"
+    },
+    "query_performance": {
+      "limitations": "Same as default - no native SQL-like querying",
+      "strengths": "Additional security metadata available for verification"
+    }
+  }
+}

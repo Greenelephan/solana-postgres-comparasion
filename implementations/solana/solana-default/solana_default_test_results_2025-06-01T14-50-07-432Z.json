@@ -1,0 +1,70 @@
+{
+  "timestamp": "2025-06-01T14:50:07.432Z",
+  "solana_default_implementation": {
+    "security": {
+      "access_control": {
+        "unauthorized_access_blocked": false,
+        "error_message": ""
+      },
+      "immutability": {
+        "data_tamper_prevention": true,
+        "certificate_modification_blocked": true
+      },
+      "audit_trail": {
+        "transaction_history_available": true,
+        "total_transactions": 7
+      }
+    },
+    "performance": {
+      "concurrent_processing": {
+        "total_operations": 10,
+        "total_time_seconds": 4.48985013,
+        "throughput_ops_per_second": 2.2272458345953745,
+        "average_latency_ms": 448.985013,
+        "median_latency_ms": 448.985013,
+        "p95_latency_ms": 538.7820155999999,
+        "max_latency_ms": 4489.85013,
+        "min_latency_ms": 3591.880104
+      }
+    },
+    "cost": {
+      "transaction_costs": {
+        "average_transaction_fee_lamports": 11350880,
+        "average_transaction_fee_sol": 0.01135088,
+        "estimated_monthly_cost_usd": 1135.088
+      },
+      "record_count": 3,
+      "storage_costs": {
+        "account_rent_lamports": 11330880,
+        "account_rent_sol": 0.01133088,
+        "account_size_bytes": 1500
+      }
+    },
+    "query_performance": {
+      "account_fetch_avg_ms": 3.518214199999784,
+      "account_fetch_median_ms": 3.518214199999784,
+      "batch_fetch_avg_ms": 17.59107099999892,
+      "batch_fetch_median_ms": 17.59107099999892
+    }
+  },
+  "comparison_notes": {
+    "implementation_type": "Solana Default (Basic)",
+    "security": {
+      "access_control": "Signature-based access control",
+      "immutability": "Account data immutability enforced by runtime",
+      "audit_trail": "Transaction history available via RPC calls"
+    },
+    "performance": {
+      "throughput": "2.23 ops/sec",
+      "latency": "448.99ms average"
+    },
+    "cost": {
+      "transaction_model": "Pay-per-transaction with rent for storage",
+      "cost_predictability": "Fixed transaction fees, one-time rent payment"
+    },
+    "query_performance": {
+      "limitations": "No native SQL-like querying, client-side filtering required",
+      "strengths": "Direct account access, parallel fetching possible"
+    }
+  }
+}
