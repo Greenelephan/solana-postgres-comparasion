@@ -8,9 +8,10 @@ echo "1. Testing Default PostgreSQL Implementation..."
 echo "   - Creating test certificate..."
 
 # Create a test certificate in default implementation
+TIMESTAMP=$(date +%s)
 docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
 SELECT certificate_default.create_certificate(
-    'test-cert-001', 
+    'test-cert-default-${TIMESTAMP}', 
     1, 
     2, 
     'abcd1234567890abcd1234567890abcd1234567890abcd1234567890abcd1234', 
@@ -19,17 +20,17 @@ SELECT certificate_default.create_certificate(
 
 echo "   - Verifying certificate..."
 docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
-SELECT * FROM certificate_default.verify_certificate('test-cert-001');"
+SELECT * FROM certificate_default.verify_certificate('test-cert-default-${TIMESTAMP}');"
 
 echo "   - Revoking certificate..."
 docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
-SELECT certificate_default.revoke_certificate('test-cert-001', 1);"
+SELECT certificate_default.revoke_certificate('test-cert-default-${TIMESTAMP}', 1);"
 
 echo "   - Checking certificate log..."
 docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
 SELECT action, action_by, old_status, new_status, action_date 
 FROM certificate_default.certificate_log 
-WHERE certificate_id = 'test-cert-001' 
+WHERE certificate_id = 'test-cert-default-${TIMESTAMP}' 
 ORDER BY action_date;"
 
 echo ""
@@ -39,7 +40,7 @@ echo "   - Creating test certificate..."
 # Create a test certificate in security-enhanced implementation
 docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
 SELECT certificate_system.create_certificate(
-    'test-cert-002', 
+    'test-cert-enhanced-${TIMESTAMP}', 
     1, 
     2, 
     'efgh5678901234efgh5678901234efgh5678901234efgh5678901234efgh5678', 
@@ -50,7 +51,7 @@ SELECT certificate_system.create_certificate(
 
 echo "   - Verifying certificate..."
 docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
-SELECT * FROM certificate_system.verify_certificate('test-cert-002');"
+SELECT * FROM certificate_system.verify_certificate('test-cert-enhanced-${TIMESTAMP}');"
 
 echo "   - Checking hash chain integrity..."
 docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
@@ -62,13 +63,13 @@ SELECT * FROM certificate_system.get_certificate_stats();"
 
 echo "   - Revoking certificate..."
 docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
-SELECT certificate_system.revoke_certificate('test-cert-002', 1);"
+SELECT certificate_system.revoke_certificate('test-cert-enhanced-${TIMESTAMP}', 1);"
 
 echo "   - Checking certificate history..."
 docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
 SELECT action, action_by, previous_status, new_status, action_date 
 FROM certificate_system.certificate_history 
-WHERE certificate_id = 'test-cert-002' 
+WHERE certificate_id = 'test-cert-enhanced-${TIMESTAMP}' 
 ORDER BY action_date;"
 
 echo ""

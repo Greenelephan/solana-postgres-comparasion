@@ -136,7 +136,26 @@ chmod +x setup_complete_testing.sh
 echo "   ✅ Scripts made executable"
 
 echo ""
-echo "6. Running verification test..."
+echo "6. Cleaning up any existing test data..."
+
+# Clean up any existing test data from previous runs
+echo "   - Cleaning default implementation..."
+docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
+DELETE FROM certificate_default.certificate_log;
+DELETE FROM certificate_default.certificates;
+" >/dev/null 2>&1
+
+echo "   - Cleaning security-enhanced implementation..."
+docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
+DELETE FROM certificate_system.certificate_history;
+DELETE FROM certificate_system.hash_chain;
+DELETE FROM certificate_system.certificates;
+" >/dev/null 2>&1
+
+echo "   ✅ Test data cleaned"
+
+echo ""
+echo "7. Running verification test..."
 echo "   - Testing basic functionality..."
 
 # Quick verification test
@@ -153,25 +172,14 @@ echo "🎉 Setup Complete! 🎉"
 echo ""
 echo "=== Available Testing Commands ==="
 echo ""
-echo "📊 Academic Research (Thesis):"
-echo "   python3 comprehensive_test_framework.py"
-echo ""
-echo "🔍 Quick Verification:"
+echo " Quick Verification:"
 echo "   ./test_both_postgres.sh"
 echo ""
-echo "🛠️  Individual Testing:"
+echo " Individual Testing:"
 echo "   cd postgres-default && python3 test_postgres_default.py"
 echo "   cd postgres-security-enhanced && python3 test_postgres_certificates.py"
 echo ""
-echo "📚 Documentation:"
-echo "   cat README_TESTING.md"
 echo ""
 echo "=== Container Status ==="
 docker ps | grep postgres
 echo ""
-echo "Your testing environment is ready for thesis research! 🎓"
-echo ""
-echo "Next steps:"
-echo "1. Run comprehensive_test_framework.py to collect baseline metrics"
-echo "2. Set up Solana implementation testing"
-echo "3. Compare results for your thesis analysis" 

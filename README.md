@@ -36,7 +36,10 @@ implementations/
 ```bash
 cd implementations/postgres
 ./setup_complete_testing.sh       # One-time setup
-python3 comprehensive_test_framework.py  # Run full comparison
+
+# Test individual implementations
+cd postgres-default && python3 test_postgres_default.py
+cd ../postgres-security-enhanced && python3 test_postgres_certificates.py
 ```
 
 ### Running Solana Tests
@@ -61,9 +64,10 @@ docker-compose exec solana-enhanced npm run test
 
 Results are saved as JSON files with timestamps:
 
-- **PostgreSQL**: `test_results_YYYYMMDD_HHMMSS.json` (in postgres directory)
-- **Solana Default**: `solana_default_test_results_[timestamp].json`
-- **Solana Enhanced**: `solana_enhanced_test_results_[timestamp].json`
+- **PostgreSQL Default**: `postgres_default_test_results_YYYYMMDD_HHMMSS.json` (in postgres-default directory)
+- **PostgreSQL Enhanced**: `postgres_security_enhanced_test_results_YYYYMMDD_HHMMSS.json` (in postgres-security-enhanced directory)
+- **Solana Default**: `solana_default_test_results_[timestamp].json` (in solana-default directory)
+- **Solana Enhanced**: `solana_enhanced_test_results_[timestamp].json` (in solana-security-enhanced directory)
 
 ### Metrics Explained
 

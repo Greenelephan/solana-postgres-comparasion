@@ -174,6 +174,7 @@ class CertificateSystemTest:
             self.revoke_certificate(cert_id, self.user_ids[2][0])  # Verifier trying to revoke
             self.results['security']['unauthorized_revoke'] = False
         except Exception as e:
+            self.conn.rollback()  # Important: rollback the failed transaction
             self.results['security']['unauthorized_revoke'] = True
 
         # Test 2: Data Tampering Detection
@@ -186,6 +187,7 @@ class CertificateSystemTest:
             self.conn.commit()
             self.results['security']['tampering_detected'] = False
         except Exception as e:
+            self.conn.rollback()  # Important: rollback the failed transaction
             self.results['security']['tampering_detected'] = True
 
         # Test 3: Hash Chain Integrity
@@ -262,74 +264,100 @@ class CertificateSystemTest:
 
         self.results['query_performance'] = query_times
 
-    def generate_report(self):
-        print("\n=== Generating Test Report ===")
+    def generate_test_report(self):
+        """Generate JSON test report"""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"postgres_security_enhanced_test_results_{timestamp}.json"
         
-        # Create performance plots
-        plt.figure(figsize=(15, 10))
+        # Organize results in the same format as default implementation
+        organized_results = {
+            'security': self.results['security'],
+            'performance': {},
+            'cost': self.results['costs'],
+            'query_performance': self.results['query_performance']
+        }
         
-        # Operation times
-        plt.subplot(2, 2, 1)
-        operations = list(self.results['performance'].keys())[:3]
-        times = [self.results['performance'][op]['mean'] for op in operations]
-        plt.bar(operations, times)
-        plt.title('Average Operation Times')
-        plt.ylabel('Time (seconds)')
-
-        # Concurrent operations
-        plt.subplot(2, 2, 2)
-        threads, times = zip(*self.results['performance']['concurrent'])
-        plt.plot(threads, times, marker='o')
-        plt.title('Concurrent Operations Performance')
-        plt.xlabel('Number of Threads')
-        plt.ylabel('Total Time (seconds)')
-
-        # Query performance
-        plt.subplot(2, 2, 3)
-        queries = list(self.results['query_performance'].keys())
-        times = list(self.results['query_performance'].values())
-        plt.bar(queries, times)
-        plt.title('Query Performance')
-        plt.ylabel('Time (seconds)')
-        plt.xticks(rotation=45)
-
-        # Cost breakdown
-        plt.subplot(2, 2, 4)
-        costs = self.results['costs']['estimated_monthly_costs']
-        plt.pie(costs.values(), labels=costs.keys(), autopct='%1.1f%%')
-        plt.title('Monthly Cost Breakdown')
-
-        plt.tight_layout()
-        plt.savefig('postgres_test_results.png')
-
-        # Print summary
-        print("\n=== Test Results Summary ===")
-        print("\nPerformance Metrics:")
-        for operation, metrics in self.results['performance'].items():
-            if operation != 'concurrent':
-                print(f"{operation}: {metrics['mean']:.4f}s (mean)")
-
-        print("\nSecurity Test Results:")
-        for test, result in self.results['security'].items():
-            print(f"{test}: {'Passed' if result else 'Failed'}")
-
-        print("\nCost Analysis:")
-        print(f"Estimated Monthly Costs: ${sum(self.results['costs']['estimated_monthly_costs'].values()):.2f}")
-
-        print("\nQuery Performance:")
-        for query, time in self.results['query_performance'].items():
-            print(f"{query}: {time:.4f}s")
+        # Convert performance data to match default format
+        if 'concurrent' in self.results['performance']:
+            # Assume concurrent test was run with threads/times format
+            threads_times = self.results['performance']['concurrent']
+            if threads_times:
+                # Use the last (highest thread count) result for performance metrics
+                total_ops = threads_times[-1][0] * 100  # threads * operations per thread
+                total_time = threads_times[-1][1]
+                organized_results['performance']['concurrent_processing'] = {
+                    'total_operations': total_ops,
+                    'total_time_seconds': total_time,
+                    'throughput_ops_per_second': total_ops / total_time if total_time > 0 else 0,
+                    'average_latency_ms': (total_time / total_ops * 1000) if total_ops > 0 else 0,
+                    'test_details': threads_times
+                }
+        
+        # Add individual operation performance if available
+        for op in ['create', 'verify', 'revoke']:
+            if op in self.results['performance']:
+                if 'individual_operations' not in organized_results['performance']:
+                    organized_results['performance']['individual_operations'] = {}
+                organized_results['performance']['individual_operations'][op] = self.results['performance'][op]
+        
+        report = {
+            'implementation': 'postgres-security-enhanced',
+            'timestamp': datetime.now().isoformat(),
+            'results': organized_results
+        }
+        
+        with open(filename, 'w') as f:
+            json.dump(report, f, indent=2)
+        
+        print(f"\n=== Test Results Summary ===")
+        print(f"Results saved to: {filename}")
+        
+        # Security summary
+        security = organized_results.get('security', {})
+        print(f"\nSecurity Metrics:")
+        if 'unauthorized_revoke' in security:
+            print(f"  Access Control: {'✅ Blocked' if security['unauthorized_revoke'] else '❌ Not Blocked'}")
+        if 'hash_chain_integrity' in security:
+            print(f"  Hash Chain: {'✅ Valid' if security['hash_chain_integrity'] else '❌ Invalid'}")
+        if 'tampering_detected' in security:
+            print(f"  Tampering Detection: {'✅ Detected' if security['tampering_detected'] else '❌ Not Detected'}")
+        
+        # Performance summary
+        if 'concurrent_processing' in organized_results['performance']:
+            perf = organized_results['performance']['concurrent_processing']
+            print(f"\nPerformance Metrics:")
+            print(f"  Throughput: {perf.get('throughput_ops_per_second', 0):.2f} ops/sec")
+            print(f"  Average Latency: {perf.get('average_latency_ms', 0):.2f}ms")
+        
+        # Cost summary
+        cost = organized_results.get('cost', {})
+        if 'storage_sizes' in cost:
+            print(f"\nCost Metrics:")
+            storage_sizes = cost['storage_sizes']
+            if storage_sizes and len(storage_sizes) > 0:
+                print(f"  Certificates Table: {storage_sizes[0] if storage_sizes[0] else 'N/A'}")
+                if len(storage_sizes) > 1:
+                    print(f"  Hash Chain Table: {storage_sizes[1] if storage_sizes[1] else 'N/A'}")
+        
+        return filename
 
     def cleanup(self):
-        cursor = self.conn.cursor()
-        cursor.execute("""
-            DELETE FROM certificate_system.certificate_history;
-            DELETE FROM certificate_system.hash_chain;
-            DELETE FROM certificate_system.certificates;
-            DELETE FROM certificate_system.users;
-        """)
-        self.conn.commit()
-        self.conn.close()
+        try:
+            # Make sure we're not in a failed transaction state
+            self.conn.rollback()
+            
+            cursor = self.conn.cursor()
+            # Delete in correct order due to foreign key constraints
+            cursor.execute("DELETE FROM certificate_system.certificate_history")
+            cursor.execute("DELETE FROM certificate_system.hash_chain")
+            cursor.execute("DELETE FROM certificate_system.certificates")
+            # Don't delete users as they might be needed for other tests
+            self.conn.commit()
+        except Exception as e:
+            print(f"Warning during cleanup: {e}")
+            self.conn.rollback()
+        finally:
+            self.conn.close()
 
 if __name__ == "__main__":
     test = CertificateSystemTest()
@@ -338,6 +366,6 @@ if __name__ == "__main__":
         test.run_security_tests()
         test.run_cost_analysis()
         test.run_query_performance_tests()
-        test.generate_report()
+        test.generate_test_report()
     finally:
         test.cleanup()

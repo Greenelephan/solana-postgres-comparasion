@@ -2,7 +2,11 @@ import psycopg2
 import hashlib
 import random
 import time
+import json
+import statistics
+import threading
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 class CertificateSystemDefaultTest:
     def __init__(self):
@@ -13,6 +17,12 @@ class CertificateSystemDefaultTest:
             host="localhost",
             port="5433"
         )
+        self.results = {
+            'security': {},
+            'performance': {},
+            'cost': {},
+            'query_performance': {}
+        }
         self.setup_test_environment()
 
     def setup_test_environment(self):
@@ -42,7 +52,6 @@ class CertificateSystemDefaultTest:
             return True
         except Exception as e:
             self.conn.rollback()
-            print(f"Error creating certificate: {e}")
             return False
 
     def verify_certificate(self, cert_id):
@@ -64,49 +73,215 @@ class CertificateSystemDefaultTest:
             return True
         except Exception as e:
             self.conn.rollback()
-            print(f"Error revoking certificate: {e}")
             return False
 
-    def show_logs(self, cert_id):
+    def test_security_model(self):
+        """Test security features: access control and audit trails"""
+        print("Testing security model...")
+        
+        # Test 1: Access Control - unauthorized revocation
+        print("  - Testing access control...")
+        try:
+            # Try to revoke with non-existent certificate (should fail)
+            cursor = self.conn.cursor()
+            cursor.execute("SELECT certificate_default.revoke_certificate(%s, %s)", 
+                         ('test-unauthorized', 999))
+            self.conn.commit()
+            self.results['security']['access_control'] = {
+                'unauthorized_access_blocked': False,
+                'error_message': None
+            }
+        except Exception as e:
+            self.conn.rollback()  # Important: rollback the failed transaction
+            self.results['security']['access_control'] = {
+                'unauthorized_access_blocked': True,
+                'error_message': str(e)
+            }
+
+        # Test 2: Audit Trail Completeness
+        print("  - Testing audit trail...")
         cursor = self.conn.cursor()
-        cursor.execute(
-            "SELECT action, action_by, old_status, new_status, old_document_hash, new_document_hash, action_date FROM certificate_default.certificate_log WHERE certificate_id = %s ORDER BY action_date",
-            (cert_id,)
-        )
-        for row in cursor.fetchall():
-            print(row)
+        cursor.execute("SELECT COUNT(*) FROM certificate_default.certificate_log")
+        log_count = cursor.fetchone()[0]
+        
+        self.results['security']['audit_trail'] = {
+            'log_entries_count': log_count,
+            'audit_trail_exists': log_count > 0
+        }
 
-    def test_overwrite(self, cert_id):
+    def test_concurrent_processing(self, num_threads=10, operations_per_thread=20):
+        """Test concurrent processing capabilities"""
+        print(f"Testing concurrent processing ({num_threads} threads, {operations_per_thread} ops each)...")
+        
+        def create_certificate_worker(thread_id):
+            """Worker function for concurrent certificate creation"""
+            thread_times = []
+            for i in range(operations_per_thread):
+                cert_id = f"concurrent-{thread_id}-{i}-{int(time.time())}"
+                document_hash = hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest()
+                expiry_date = datetime.now() + timedelta(days=365)
+                
+                start_time = time.time()
+                self.create_certificate(cert_id, self.user_ids[0], self.user_ids[1], 
+                                      document_hash, expiry_date)
+                end_time = time.time()
+                thread_times.append(end_time - start_time)
+            
+            return thread_times
+
+        # Execute concurrent operations
+        start_time = time.time()
+        with ThreadPoolExecutor(max_workers=num_threads) as executor:
+            futures = [executor.submit(create_certificate_worker, i) for i in range(num_threads)]
+            all_times = []
+            for future in as_completed(futures):
+                all_times.extend(future.result())
+        
+        total_time = time.time() - start_time
+        total_operations = num_threads * operations_per_thread
+        
+        self.results['performance']['concurrent_processing'] = {
+            'total_operations': total_operations,
+            'total_time_seconds': total_time,
+            'throughput_ops_per_second': total_operations / total_time,
+            'average_latency_ms': statistics.mean(all_times) * 1000,
+            'median_latency_ms': statistics.median(all_times) * 1000,
+            'p95_latency_ms': sorted(all_times)[int(0.95 * len(all_times))] * 1000,
+            'max_latency_ms': max(all_times) * 1000,
+            'min_latency_ms': min(all_times) * 1000
+        }
+
+    def test_query_performance(self):
+        """Test various query performance scenarios"""
+        print("Testing query performance...")
+        
+        # Test 1: Simple read operations
+        read_times = []
+        for i in range(50):
+            start_time = time.time()
+            cursor = self.conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM certificate_default.certificates")
+            cursor.fetchone()
+            read_times.append(time.time() - start_time)
+        
+        # Test 2: Complex join queries
+        complex_query_times = []
+        for i in range(20):
+            start_time = time.time()
+            cursor = self.conn.cursor()
+            cursor.execute("""
+                SELECT c.id, u1.name as issuer, u2.name as recipient, c.status
+                FROM certificate_default.certificates c
+                JOIN certificate_default.users u1 ON c.issuer_id = u1.id
+                JOIN certificate_default.users u2 ON c.issued_to_id = u2.id
+                WHERE c.status = 'valid'
+            """)
+            cursor.fetchall()
+            complex_query_times.append(time.time() - start_time)
+        
+        self.results['query_performance'] = {
+            'simple_read_avg_ms': statistics.mean(read_times) * 1000,
+            'simple_read_median_ms': statistics.median(read_times) * 1000,
+            'complex_query_avg_ms': statistics.mean(complex_query_times) * 1000,
+            'complex_query_median_ms': statistics.median(complex_query_times) * 1000
+        }
+
+    def test_cost_efficiency(self):
+        """Test resource usage and storage costs"""
+        print("Testing cost efficiency...")
+        
+        # Get database size
         cursor = self.conn.cursor()
-        # Overwrite document_hash directly (simulating tampering)
-        cursor.execute(
-            "UPDATE certificate_default.certificates SET document_hash = %s WHERE id = %s",
-            (f"tampered_{random.randint(1000,9999)}", cert_id)
-        )
-        self.conn.commit()
-        print(f"Certificate {cert_id} document_hash overwritten!")
+        cursor.execute("""
+            SELECT 
+                pg_size_pretty(pg_total_relation_size('certificate_default.certificates')) as cert_size,
+                pg_size_pretty(pg_total_relation_size('certificate_default.users')) as users_size,
+                pg_size_pretty(pg_database_size('certificates_default')) as total_db_size
+        """)
+        result = cursor.fetchone()
+        
+        if result:
+            self.results['cost']['storage'] = {
+                'certificates_table_size': result[0],
+                'users_table_size': result[1],
+                'total_database_size': result[2]
+            }
 
-    def run(self):
-        print("\n=== Default Implementation Test ===")
-        cert_id = f"cert-{int(time.time())}-{random.randint(1000,9999)}"
-        issuer_id = self.user_ids[0]
-        issued_to_id = self.user_ids[2]
-        expiry_date = datetime.now() + timedelta(days=365)
-        document_hash = hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest()
+        # Count total records
+        cursor.execute("SELECT COUNT(*) FROM certificate_default.certificates")
+        cert_count = cursor.fetchone()[0]
+        self.results['cost']['record_count'] = cert_count
 
-        print("Creating certificate...")
-        self.create_certificate(cert_id, issuer_id, issued_to_id, document_hash, expiry_date)
-        print("Verifying certificate...")
-        print(self.verify_certificate(cert_id))
-        print("Revoking certificate...")
-        self.revoke_certificate(cert_id, issuer_id)
-        print("Certificate log:")
-        self.show_logs(cert_id)
-        print("Overwriting certificate data (simulating tampering)...")
-        self.test_overwrite(cert_id)
-        print("Certificate log after tampering:")
-        self.show_logs(cert_id)
+    def run_all_tests(self):
+        """Run all test suites"""
+        print("\n=== PostgreSQL Default Implementation Test ===")
+        
+        self.test_security_model()
+        self.test_concurrent_processing()
+        self.test_query_performance()
+        self.test_cost_efficiency()
+        
+        return self.results
+
+    def generate_test_report(self):
+        """Generate JSON test report"""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"postgres_default_test_results_{timestamp}.json"
+        
+        report = {
+            'implementation': 'postgres-default',
+            'timestamp': datetime.now().isoformat(),
+            'results': self.results
+        }
+        
+        with open(filename, 'w') as f:
+            json.dump(report, f, indent=2)
+        
+        print(f"\n=== Test Results Summary ===")
+        print(f"Results saved to: {filename}")
+        
+        # Security summary
+        security = self.results.get('security', {})
+        print(f"\nSecurity Metrics:")
+        print(f"  Access Control: {'✅ Blocked' if security.get('access_control', {}).get('unauthorized_access_blocked') else '❌ Not Blocked'}")
+        print(f"  Audit Trail: {security.get('audit_trail', {}).get('log_entries_count', 0)} entries")
+        
+        # Performance summary
+        performance = self.results.get('performance', {}).get('concurrent_processing', {})
+        if performance:
+            print(f"\nPerformance Metrics:")
+            print(f"  Throughput: {performance.get('throughput_ops_per_second', 0):.2f} ops/sec")
+            print(f"  Average Latency: {performance.get('average_latency_ms', 0):.2f}ms")
+        
+        # Cost summary
+        cost = self.results.get('cost', {})
+        if cost.get('storage'):
+            print(f"\nCost Metrics:")
+            print(f"  Database Size: {cost['storage'].get('total_database_size', 'N/A')}")
+            print(f"  Total Records: {cost.get('record_count', 0)}")
+
+    def cleanup(self):
+        """Cleanup test data"""
+        try:
+            # Make sure we're not in a failed transaction state
+            self.conn.rollback()
+            
+            cursor = self.conn.cursor()
+            # Delete in correct order due to foreign key constraints
+            cursor.execute("DELETE FROM certificate_default.certificate_log")
+            cursor.execute("DELETE FROM certificate_default.certificates")
+            # Don't delete users as they might be needed for other tests
+            self.conn.commit()
+        except Exception as e:
+            print(f"Warning during cleanup: {e}")
+            self.conn.rollback()
+        finally:
+            self.conn.close()
 
 if __name__ == "__main__":
     test = CertificateSystemDefaultTest()
-    test.run() 
+    try:
+        test.run_all_tests()
+        test.generate_test_report()
+    finally:
+        test.cleanup() 

@@ -78,32 +78,41 @@ ON CONFLICT (public_key) DO NOTHING;"
 
 ## Running Tests
 
-### Comprehensive Comparison Test
+### Individual Implementation Tests (Recommended)
 
 ```bash
-# Run full comparison test (recommended for evaluation)
-python3 comprehensive_test_framework.py
+# Test default implementation
+cd postgres-default
+python3 test_postgres_default.py
+
+# Test security-enhanced implementation
+cd postgres-security-enhanced
+python3 test_postgres_certificates.py
 ```
 
-**Output**: `test_results_YYYYMMDD_HHMMSS.json`
+**Output Files**: 
+- `postgres_default_test_results_YYYYMMDD_HHMMSS.json` (in postgres-default directory)
+- `postgres_security_enhanced_test_results_YYYYMMDD_HHMMSS.json` (in postgres-security-enhanced directory)
 
-This test measures:
-- Security model comparison
+Each test measures:
+- Security model evaluation
 - Performance under concurrent load
 - Storage and cost analysis
 - Query performance metrics
 
-### Individual Implementation Tests
+### Comparing Results
+
+To compare implementations, simply review the generated JSON files:
 
 ```bash
-# Test only default implementation
-cd postgres-default
-python3 test_postgres_default.py
+# View default implementation results
+cat postgres-default/postgres_default_test_results_*.json
 
-# Test only security-enhanced implementation
-cd postgres-security-enhanced
-python3 test_postgres_certificates.py
+# View security-enhanced implementation results  
+cat postgres-security-enhanced/postgres_security_enhanced_test_results_*.json
 ```
+
+Both files contain the same metric categories (security, performance, cost, query_performance) for easy comparison.
 
 ### Quick Verification Test
 
