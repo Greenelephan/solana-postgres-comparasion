@@ -90,32 +90,34 @@ function saveThesisResults() {
   const filename = `solana_default_test_results_${timestamp}.json`;
   
   const report = {
+    implementation: 'solana-default',
     timestamp: new Date().toISOString(),
-    solana_default_implementation: thesisMetrics,
-    comparison_notes: {
-      implementation_type: "Solana Default (Basic)",
-      security: {
-        access_control: "Signature-based access control",
-        immutability: "Account data immutability enforced by runtime",
-        audit_trail: "Transaction history available via RPC calls"
+    security: {
+      access_control: thesisMetrics.security.access_control || {},
+      audit_trail: thesisMetrics.security.audit_trail || {},
+      immutability: thesisMetrics.security.immutability || {}
+    },
+    performance: {
+      concurrent_processing: thesisMetrics.performance.concurrent_processing || {},
+      single_operation_avg_ms: thesisMetrics.performance.concurrent_processing?.average_latency_ms || 0
+    },
+    cost: {
+      storage_metrics: {
+        account_size_bytes: thesisMetrics.cost.storage_costs?.account_size_bytes || 0,
+        account_rent_sol: thesisMetrics.cost.storage_costs?.account_rent_sol || 0
       },
-      performance: {
-        throughput: `${thesisMetrics.performance.concurrent_processing?.throughput_ops_per_second?.toFixed(2) || 'N/A'} ops/sec`,
-        latency: `${thesisMetrics.performance.concurrent_processing?.average_latency_ms?.toFixed(2) || 'N/A'}ms average`
-      },
-      cost: {
-        transaction_model: "Pay-per-transaction with rent for storage",
-        cost_predictability: "Fixed transaction fees, one-time rent payment"
-      },
-      query_performance: {
-        limitations: "No native SQL-like querying, client-side filtering required",
-        strengths: "Direct account access, parallel fetching possible"
+      record_count: thesisMetrics.cost.record_count || 0,
+      transaction_costs: {
+        model: 'blockchain-based',
+        per_operation_cost: thesisMetrics.cost.transaction_costs?.average_transaction_fee_sol || 0,
+        monthly_estimate_usd: thesisMetrics.cost.transaction_costs?.estimated_monthly_cost_usd || 0
       }
-    }
+    },
+    query_performance: thesisMetrics.query_performance
   };
   
   fs.writeFileSync(filename, JSON.stringify(report, null, 2));
-  console.log(`\n🎓 Thesis metrics saved to: ${filename}`);
+  console.log(`\n🎓 Test results saved to: ${filename}`);
 }
 
 const CertificateStatus = {

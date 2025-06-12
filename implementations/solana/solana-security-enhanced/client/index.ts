@@ -90,32 +90,34 @@ function saveThesisResults() {
   const filename = `solana_enhanced_test_results_${timestamp}.json`;
   
   const report = {
+    implementation: 'solana-security-enhanced',
     timestamp: new Date().toISOString(),
-    solana_enhanced_implementation: thesisMetrics,
-    comparison_notes: {
-      implementation_type: "Solana Enhanced (Security-focused)",
-      security: {
-        access_control: "Role-based access control with authority management",
-        immutability: "Enhanced validation and state management",
-        audit_trail: "Comprehensive logging with revocation timestamps"
+    security: {
+      access_control: thesisMetrics.security.access_control || {},
+      audit_trail: thesisMetrics.security.audit_trail || {},
+      immutability: thesisMetrics.security.immutability || {}
+    },
+    performance: {
+      concurrent_processing: thesisMetrics.performance.concurrent_processing || {},
+      single_operation_avg_ms: thesisMetrics.performance.concurrent_processing?.average_latency_ms || 0
+    },
+    cost: {
+      storage_metrics: {
+        account_size_bytes: thesisMetrics.cost.storage_costs?.account_size_bytes || 0,
+        account_rent_sol: thesisMetrics.cost.storage_costs?.account_rent_sol || 0
       },
-      performance: {
-        throughput: `${thesisMetrics.performance.concurrent_processing?.throughput_ops_per_second?.toFixed(2) || 'N/A'} ops/sec`,
-        latency: `${thesisMetrics.performance.concurrent_processing?.average_latency_ms?.toFixed(2) || 'N/A'}ms average`
-      },
-      cost: {
-        transaction_model: "Higher storage costs due to additional security fields",
-        cost_predictability: "Additional authority management operations"
-      },
-      query_performance: {
-        limitations: "Same as default - no native SQL-like querying",
-        strengths: "Additional security metadata available for verification"
+      record_count: thesisMetrics.cost.record_count || 0,
+      transaction_costs: {
+        model: 'blockchain-based',
+        per_operation_cost: thesisMetrics.cost.transaction_costs?.average_transaction_fee_sol || 0,
+        monthly_estimate_usd: thesisMetrics.cost.transaction_costs?.estimated_monthly_cost_usd || 0
       }
-    }
+    },
+    query_performance: thesisMetrics.query_performance
   };
   
   fs.writeFileSync(filename, JSON.stringify(report, null, 2));
-  console.log(`\n🎓 Thesis metrics saved to: ${filename}`);
+  console.log(`\n🎓 Test results saved to: ${filename}`);
 }
 
 const CertificateStatus = {
