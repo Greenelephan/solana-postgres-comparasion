@@ -1,135 +1,210 @@
-# Testing Guide for Digital Certification Comparison
+# PostgreSQL Digital Certification Implementation
 
-## Testing Options Overview
+This directory contains two PostgreSQL implementations of a digital certification system for comparison testing:
 
-### When to Use Each Test
+- **postgres-default**: Basic implementation with standard features
+- **postgres-security-enhanced**: Advanced implementation with additional security features
 
-| Test File | Purpose | When to Use | Output |
-|-----------|---------|-------------|---------|
-| `test_postgres_default.py` | Test only default implementation | Development, debugging default only | Basic functionality check |
-| `test_postgres_certificates.py` | Test only security-enhanced implementation | Development, debugging enhanced only | Detailed security metrics |
-| `test_both_postgres.sh` | Quick functionality check of both | Quick verification, CI/CD | Pass/fail status |
-| `comprehensive_test_framework.py` | Academic research metrics | Thesis data collection | JSON metrics report |
+## Architecture Overview
 
-### Testing Hierarchy
+### Default Implementation
+- Basic certificate storage and retrieval
+- Simple user role management
+- Standard audit logging
+- Direct database operations
 
-```
-Individual Testing (Development)
-├── postgres-default/test_postgres_default.py
-└── postgres-security-enhanced/test_postgres_certificates.py
+### Security-Enhanced Implementation  
+- Enhanced access control with role validation
+- Hash chain integrity verification
+- Comprehensive audit trails
+- Advanced security functions
 
-Quick Verification (Integration)
-└── test_both_postgres.sh
+## Quick Setup & Testing
 
-Academic Research (Thesis)
-└── comprehensive_test_framework.py
-```
-
-## Complete Setup & Automation
-
-### Prerequisites
-- Docker & Docker Compose
-- Python 3.7+
-- Basic shell tools (bash, bc)
-
-### One-Command Setup
+### Automated Setup (Recommended)
 
 ```bash
-# Run this once on any new machine
+# Complete setup and testing in one command
 ./setup_complete_testing.sh
 ```
 
-### Testing Commands
+This script will:
+1. Start both PostgreSQL containers
+2. Load database schemas and functions
+3. Create test users
+4. Run the comprehensive test framework
 
-#### Quick Health Check
+### Manual Setup
+
+#### 1. Start Database Containers
+
 ```bash
-./test_both_postgres.sh
+# Start default implementation
+cd postgres-default
+docker-compose up -d
+
+# Start security-enhanced implementation
+cd ../postgres-security-enhanced  
+docker-compose up -d
 ```
 
-#### Individual Implementation Testing
+#### 2. Load Database Functions
+
 ```bash
-# Test only default implementation
-cd postgres-default && python3 test_postgres_default.py
-
-# Test only security-enhanced implementation  
-cd postgres-security-enhanced && python3 test_postgres_certificates.py
-```
-
-#### Academic Research Data Collection
-```bash
-python3 comprehensive_test_framework.py
-```
-
-## Manual Setup (if needed)
-
-### 1. Start Containers
-```bash
-# Default PostgreSQL
-cd postgres-default && docker-compose up -d
-
-# Security-Enhanced PostgreSQL
-cd postgres-security-enhanced && docker-compose up -d
-```
-
-### 2. Load Database Functions
-```bash
-# Default implementation
+# Load default implementation functions
 docker exec -i postgres-default-postgres-1 psql -U certadmin -d certificates_default < postgres-default/functions/functions.sql
 
-# Security-enhanced implementation
+# Load security-enhanced functions
 docker exec -i postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates < postgres-security-enhanced/functions/functions.sql
 docker exec -i postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates < postgres-security-enhanced/functions/hash-chain.sql
 ```
 
-### 3. Create Test Users
-```bash
-# Default implementation
-docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "INSERT INTO certificate_default.users (name, role) VALUES ('Test Issuer', 'issuer'), ('Test Recipient', 'verifier'), ('Test Admin', 'admin') ON CONFLICT DO NOTHING;"
+#### 3. Create Test Users
 
-# Security-enhanced implementation
-docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"
-docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "INSERT INTO certificate_system.users (name, public_key, role) VALUES ('Test Issuer', 'pk_issuer_123', 'issuer'), ('Test Recipient', 'pk_recipient_456', 'verifier'), ('Test Admin', 'pk_admin_789', 'admin') ON CONFLICT (public_key) DO NOTHING;"
+```bash
+# Default implementation users
+docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "
+INSERT INTO certificate_default.users (name, role) 
+VALUES ('Test Issuer', 'issuer'), ('Test Recipient', 'verifier'), ('Test Admin', 'admin') 
+ON CONFLICT DO NOTHING;"
+
+# Security-enhanced implementation users
+docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+INSERT INTO certificate_system.users (name, public_key, role) 
+VALUES ('Test Issuer', 'pk_issuer_123', 'issuer'), ('Test Recipient', 'pk_recipient_456', 'verifier'), ('Test Admin', 'pk_admin_789', 'admin') 
+ON CONFLICT (public_key) DO NOTHING;"
 ```
 
-## Understanding Test Outputs
+## Running Tests
 
-### comprehensive_test_framework.py Output
-- **JSON File**: `test_results_YYYYMMDD_HHMMSS.json`
-- **Metrics**: Security, Performance, Cost, Query Performance
-- **Academic Use**: Direct input for thesis analysis
+### Comprehensive Comparison Test
 
-### Individual Test Files Output
-- **Console Output**: Real-time test results
-- **Graphics**: Some tests generate charts (matplotlib)
-- **Development Use**: Debugging specific implementations
+```bash
+# Run full comparison test (recommended for evaluation)
+python3 comprehensive_test_framework.py
+```
 
-## Recommended Testing Workflow
+**Output**: `test_results_YYYYMMDD_HHMMSS.json`
 
-### For Development
-1. Use individual test files for focused development
-2. Use `test_both_postgres.sh` for integration verification
+This test measures:
+- Security model comparison
+- Performance under concurrent load
+- Storage and cost analysis
+- Query performance metrics
 
-### For Thesis Research
-1. Run `comprehensive_test_framework.py` for data collection
-2. Use multiple runs to gather statistical significance
-3. Compare JSON outputs across different configurations
+### Individual Implementation Tests
+
+```bash
+# Test only default implementation
+cd postgres-default
+python3 test_postgres_default.py
+
+# Test only security-enhanced implementation
+cd postgres-security-enhanced
+python3 test_postgres_certificates.py
+```
+
+### Quick Verification Test
+
+```bash
+# Quick health check of both implementations
+./test_both_postgres.sh
+```
+
+## Database Configuration
+
+### Connection Details
+
+| Implementation | Port | Database | Schema |
+|---------------|------|----------|---------|
+| Default | 5433 | certificates_default | certificate_default |
+| Security-Enhanced | 5432 | certificates | certificate_system |
+
+### Performance Tuning
+
+Both containers are configured with:
+- `max_connections=1000`
+- `shared_buffers=2GB`
+- `work_mem=64MB`
+- `effective_cache_size=6GB`
+
+## Understanding Test Results
+
+### Security Metrics
+
+The tests evaluate:
+- **Access Control**: Unauthorized operation prevention
+- **Audit Trail**: Log completeness and integrity
+- **Data Integrity**: Hash chain verification (enhanced version only)
+
+### Performance Metrics
+
+Key measurements:
+- **Throughput**: Operations per second under load
+- **Latency**: Average, median, and 95th percentile response times
+- **Concurrency**: Performance with multiple simultaneous operations
+
+### Cost Analysis
+
+- **Storage Costs**: Database size and table sizes
+- **Operational Costs**: Estimated monthly server costs
+- **Resource Usage**: Memory and CPU utilization patterns
 
 ## Troubleshooting
 
-### Common Issues
-1. **Containers not running**: Check with `docker-compose ps`
-2. **Functions not loaded**: Re-run setup script
-3. **Permission errors**: Check Docker permissions
-4. **Python dependencies**: Install from requirements.txt
+### Check Container Status
 
-### Verification Commands
 ```bash
-# Check container status
+# Verify containers are running
 docker-compose ps
 
-# Check database connectivity
+# Check logs if issues occur
+docker-compose logs postgres
+```
+
+### Verify Database Connectivity
+
+```bash
+# Test default implementation
 docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "SELECT 1;"
 
-# Check functions loaded
-docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "\df certificate_default.*"
+# Test security-enhanced implementation  
+docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "SELECT 1;"
 ```
+
+### Verify Functions Loaded
+
+```bash
+# Check default functions
+docker exec postgres-default-postgres-1 psql -U certadmin -d certificates_default -c "\df certificate_default.*"
+
+# Check enhanced functions
+docker exec postgres-security-enhanced-postgres-1 psql -U certadmin -d certificates -c "\df certificate_system.*"
+```
+
+### Common Issues
+
+1. **Port conflicts**: Make sure ports 5432 and 5433 are available
+2. **Memory issues**: Adjust Docker memory limits if containers fail to start
+3. **Permission errors**: Ensure Docker has sufficient permissions
+4. **Function loading errors**: Check that SQL files exist and are accessible
+
+## Cleanup
+
+```bash
+# Stop and remove containers
+cd postgres-default && docker-compose down
+cd ../postgres-security-enhanced && docker-compose down
+
+# Remove volumes (optional - this deletes all data)
+docker volume prune
+```
+
+## Key Files
+
+- `comprehensive_test_framework.py`: Main testing framework for comparison
+- `setup_complete_testing.sh`: Automated setup script
+- `test_both_postgres.sh`: Quick verification script
+- `postgres-default/functions/functions.sql`: Default implementation SQL functions
+- `postgres-security-enhanced/functions/`: Enhanced implementation SQL functions

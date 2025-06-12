@@ -8,7 +8,7 @@ node_modules/
 **/*/node_modules
 **/*/package-lock.json
 **/*/Cargo.lock
-
+**/*/*test_results*.json
 **/*/.anchor
 **/*/.DS_Store
 **/*/target
