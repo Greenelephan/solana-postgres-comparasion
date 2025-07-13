@@ -1,0 +1,50 @@
+{
+  "implementation": "postgres-default",
+  "timestamp": "2025-07-13T14:55:22.311324",
+  "security": {
+    "access_control": {
+      "unauthorized_access_blocked": false,
+      "error_message": null
+    },
+    "audit_trail": {
+      "log_entries_count": 104,
+      "audit_trail_exists": true
+    },
+    "immutability": {
+      "data_tamper_prevention": true,
+      "tampering_detection": false
+    }
+  },
+  "performance": {
+    "concurrent_processing": {
+      "total_operations": 200,
+      "total_time_seconds": 0.22177791595458984,
+      "throughput_ops_per_second": 901.8030453534924,
+      "average_latency_ms": 10.020158290863037,
+      "median_latency_ms": 7.920742034912109,
+      "p95_latency_ms": 24.34825897216797,
+      "max_latency_ms": 34.68728065490723,
+      "min_latency_ms": 1.6069412231445312
+    },
+    "single_operation_avg_ms": 10.020158290863037
+  },
+  "cost": {
+    "storage_metrics": {
+      "certificates_table_size": "152 kB",
+      "users_table_size": "24 kB",
+      "total_database_size": "9017 kB"
+    },
+    "record_count": 302,
+    "transaction_costs": {
+      "model": "server-based",
+      "per_operation_cost": 0,
+      "monthly_estimate_usd": 50
+    }
+  },
+  "query_performance": {
+    "simple_read_avg_ms": 0.3537893295288086,
+    "simple_read_median_ms": 0.3037452697753906,
+    "complex_query_avg_ms": 0.8484959602355957,
+    "complex_query_median_ms": 0.7641315460205078
+  }
+}
