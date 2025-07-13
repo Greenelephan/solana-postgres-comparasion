@@ -1,4 +1,4 @@
--- Function to create a new certificate
+-- Function to create a new certificate (TAMPER-PROTECTED)
 CREATE OR REPLACE FUNCTION certificate_system.create_certificate(
     p_cert_id VARCHAR(255),
     p_issuer_id INTEGER,
@@ -13,54 +13,67 @@ DECLARE
     v_current_hash VARCHAR(64);
     v_previous_hash VARCHAR(64);
 BEGIN
-    -- Check if issuer has proper role
-    SELECT role INTO v_issuer_role
-    FROM certificate_system.users
-    WHERE id = p_issuer_id;
+    -- Set system context to allow legitimate operations
+    PERFORM certificate_system.set_system_context('CREATE_CERTIFICATE');
+    
+    BEGIN
+        -- Check if issuer has proper role
+        SELECT role INTO v_issuer_role
+        FROM certificate_system.users
+        WHERE id = p_issuer_id;
 
-    IF v_issuer_role != 'issuer' AND v_issuer_role != 'admin' THEN
-        RAISE EXCEPTION 'User does not have permission to issue certificates';
-    END IF;
+        IF v_issuer_role != 'issuer' AND v_issuer_role != 'admin' THEN
+            RAISE EXCEPTION 'User does not have permission to issue certificates';
+        END IF;
 
-    -- Insert certificate
-    INSERT INTO certificate_system.certificates (
-        id, issuer_id, issued_to_id, document_hash,
-        expiry_date, signature, metadata, status
-    ) VALUES (
-        p_cert_id, p_issuer_id, p_issued_to_id, p_document_hash,
-        p_expiry_date, p_signature, p_metadata, 'valid'
-    );
+        -- Insert certificate
+        INSERT INTO certificate_system.certificates (
+            id, issuer_id, issued_to_id, document_hash,
+            expiry_date, signature, metadata, status
+        ) VALUES (
+            p_cert_id, p_issuer_id, p_issued_to_id, p_document_hash,
+            p_expiry_date, p_signature, p_metadata, 'valid'
+        );
 
-    -- Get the latest hash from the chain
-    SELECT current_hash INTO v_previous_hash
-    FROM certificate_system.hash_chain
-    ORDER BY id DESC
-    LIMIT 1;
+        -- Get the latest hash from the chain
+        SELECT current_hash INTO v_previous_hash
+        FROM certificate_system.hash_chain
+        ORDER BY id DESC
+        LIMIT 1;
 
-    -- Calculate new hash
-    v_current_hash := encode(
-        digest(
-            p_cert_id || p_document_hash || p_signature || COALESCE(v_previous_hash, ''),
-            'sha256'
-        ),
-        'hex'
-    );
+        -- Calculate new hash
+        v_current_hash := encode(
+            digest(
+                p_cert_id || p_document_hash || p_signature || COALESCE(v_previous_hash, ''),
+                'sha256'
+            ),
+            'hex'
+        );
 
-    -- Add to hash chain
-    INSERT INTO certificate_system.hash_chain (
-        previous_hash, current_hash, certificate_id
-    ) VALUES (
-        v_previous_hash, v_current_hash, p_cert_id
-    );
+        -- Add to hash chain
+        INSERT INTO certificate_system.hash_chain (
+            previous_hash, current_hash, certificate_id
+        ) VALUES (
+            v_previous_hash, v_current_hash, p_cert_id
+        );
 
-    -- Log the creation
-    INSERT INTO certificate_system.certificate_history (
-        certificate_id, action, action_by, new_status, metadata
-    ) VALUES (
-        p_cert_id, 'CREATE', p_issuer_id, 'valid', p_metadata
-    );
+        -- Log the creation
+        INSERT INTO certificate_system.certificate_history (
+            certificate_id, action, action_by, new_status, metadata
+        ) VALUES (
+            p_cert_id, 'CREATE', p_issuer_id, 'valid', p_metadata
+        );
 
-    RETURN p_cert_id;
+        -- Clear system context
+        PERFORM certificate_system.clear_system_context();
+        
+        RETURN p_cert_id;
+    EXCEPTION
+        WHEN OTHERS THEN
+            -- Ensure context is cleared on error
+            PERFORM certificate_system.clear_system_context();
+            RAISE;
+    END;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -102,7 +115,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Function to revoke a certificate
+-- Function to revoke a certificate (TAMPER-PROTECTED)
 CREATE OR REPLACE FUNCTION certificate_system.revoke_certificate(
     p_cert_id VARCHAR(255),
     p_revoked_by INTEGER
@@ -113,91 +126,71 @@ DECLARE
     v_current_hash VARCHAR(64);
     v_previous_hash VARCHAR(64);
 BEGIN
-    -- Get certificate issuer
-    SELECT issuer_id INTO v_issuer_id
-    FROM certificate_system.certificates
-    WHERE id = p_cert_id;
+    -- Set system context to allow legitimate operations
+    PERFORM certificate_system.set_system_context('REVOKE_CERTIFICATE');
+    
+    BEGIN
+        -- Get certificate issuer
+        SELECT issuer_id INTO v_issuer_id
+        FROM certificate_system.certificates
+        WHERE id = p_cert_id;
 
-    -- Check if revoker has permission
-    SELECT role INTO v_revoker_role
-    FROM certificate_system.users
-    WHERE id = p_revoked_by;
+        -- Check if revoker has permission
+        SELECT role INTO v_revoker_role
+        FROM certificate_system.users
+        WHERE id = p_revoked_by;
 
-    IF v_revoker_role != 'admin' AND p_revoked_by != v_issuer_id THEN
-        RAISE EXCEPTION 'User does not have permission to revoke this certificate';
-    END IF;
-
-    -- Update certificate status
-    UPDATE certificate_system.certificates
-    SET status = 'revoked'
-    WHERE id = p_cert_id;
-
-    -- Get the latest hash
-    SELECT current_hash INTO v_previous_hash
-    FROM certificate_system.hash_chain
-    ORDER BY id DESC
-    LIMIT 1;
-
-    -- Calculate new hash for revocation
-    v_current_hash := encode(
-        digest(
-            p_cert_id || 'revoked' || CURRENT_TIMESTAMP::TEXT || COALESCE(v_previous_hash, ''),
-            'sha256'
-        ),
-        'hex'
-    );
-
-    -- Add to hash chain
-    INSERT INTO certificate_system.hash_chain (
-        previous_hash, current_hash, certificate_id
-    ) VALUES (
-        v_previous_hash, v_current_hash, p_cert_id
-    );
-
-    -- Log the revocation
-    INSERT INTO certificate_system.certificate_history (
-        certificate_id, action, action_by, previous_status, new_status
-    ) VALUES (
-        p_cert_id, 'REVOKE', p_revoked_by, 'valid', 'revoked'
-    );
-
-    RETURN TRUE;
-END;
-$$ LANGUAGE plpgsql;
-
--- Function to verify hash chain integrity
-CREATE OR REPLACE FUNCTION certificate_system.verify_hash_chain_integrity()
-RETURNS TABLE (
-    is_valid BOOLEAN,
-    violation_block_id INTEGER
-) AS $$
-DECLARE
-    v_previous_hash VARCHAR(64);
-    v_current_hash VARCHAR(64);
-    v_block_id INTEGER;
-BEGIN
-    FOR v_block_id, v_current_hash, v_previous_hash IN
-        SELECT id, current_hash, previous_hash
-        FROM certificate_system.hash_chain
-        ORDER BY id
-    LOOP
-        IF v_previous_hash IS NOT NULL THEN
-            IF v_current_hash != encode(
-                digest(
-                    v_block_id::TEXT || v_previous_hash,
-                    'sha256'
-                ),
-                'hex'
-            ) THEN
-                RETURN QUERY SELECT FALSE, v_block_id;
-                RETURN;
-            END IF;
+        IF v_revoker_role != 'admin' AND p_revoked_by != v_issuer_id THEN
+            RAISE EXCEPTION 'User does not have permission to revoke this certificate';
         END IF;
-    END LOOP;
 
-    RETURN QUERY SELECT TRUE, NULL::INTEGER;
+        -- Update certificate status
+        UPDATE certificate_system.certificates
+        SET status = 'revoked'
+        WHERE id = p_cert_id;
+
+        -- Get the latest hash
+        SELECT current_hash INTO v_previous_hash
+        FROM certificate_system.hash_chain
+        ORDER BY id DESC
+        LIMIT 1;
+
+        -- Calculate new hash for revocation
+        v_current_hash := encode(
+            digest(
+                p_cert_id || 'revoked' || CURRENT_TIMESTAMP::TEXT || COALESCE(v_previous_hash, ''),
+                'sha256'
+            ),
+            'hex'
+        );
+
+        -- Add to hash chain
+        INSERT INTO certificate_system.hash_chain (
+            previous_hash, current_hash, certificate_id
+        ) VALUES (
+            v_previous_hash, v_current_hash, p_cert_id
+        );
+
+        -- Log the revocation
+        INSERT INTO certificate_system.certificate_history (
+            certificate_id, action, action_by, previous_status, new_status
+        ) VALUES (
+            p_cert_id, 'REVOKE', p_revoked_by, 'valid', 'revoked'
+        );
+
+        -- Clear system context
+        PERFORM certificate_system.clear_system_context();
+        
+        RETURN TRUE;
+    EXCEPTION
+        WHEN OTHERS THEN
+            -- Ensure context is cleared on error
+            PERFORM certificate_system.clear_system_context();
+            RAISE;
+    END;
 END;
 $$ LANGUAGE plpgsql;
+
 
 -- Function to get certificate statistics
 CREATE OR REPLACE FUNCTION certificate_system.get_certificate_stats()
