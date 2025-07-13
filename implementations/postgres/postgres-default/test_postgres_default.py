@@ -5,6 +5,7 @@ import time
 import json
 import statistics
 import threading
+import uuid
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -24,6 +25,10 @@ class CertificateSystemDefaultTest:
             'query_performance': {}
         }
         self.setup_test_environment()
+
+    def generate_unique_cert_id(self):
+        """Generate a unique certificate ID using UUID"""
+        return f"default-cert-{uuid.uuid4().hex[:12]}"
 
     def setup_test_environment(self):
         cursor = self.conn.cursor()
@@ -81,22 +86,38 @@ class CertificateSystemDefaultTest:
         
         # Test 1: Access Control - unauthorized revocation
         print("  - Testing access control...")
+        
+        # First, create a test certificate
+        test_cert_id = self.generate_unique_cert_id()
+        issuer_id = self.user_ids[0]  # Test Issuer (issuer role)
+        issued_to_id = self.user_ids[1]  # Test Admin (admin role)
+        verifier_id = self.user_ids[2]  # Test Verifier (verifier role)
+        
+        # Create certificate by issuer
+        self.create_certificate(
+            test_cert_id, issuer_id, issued_to_id,
+            hashlib.sha256(f"doc-{test_cert_id}".encode()).hexdigest(),
+            datetime.now() + timedelta(days=365)
+        )
+        
         try:
-            # Try to revoke with non-existent certificate (should fail)
+            # Try to revoke with unauthorized user (verifier shouldn't be able to revoke)
             cursor = self.conn.cursor()
             cursor.execute("SELECT certificate_default.revoke_certificate(%s, %s)", 
-                         ('test-unauthorized', 999))
+                         (test_cert_id, verifier_id))
             self.conn.commit()
             self.results['security']['access_control'] = {
                 'unauthorized_access_blocked': False,
                 'error_message': None
             }
+            print("  ❌ Security vulnerability: Verifier was able to revoke certificate")
         except Exception as e:
             self.conn.rollback()  # Important: rollback the failed transaction
             self.results['security']['access_control'] = {
                 'unauthorized_access_blocked': True,
                 'error_message': str(e)
             }
+            print("  ✅ Security working: Verifier cannot revoke certificate")
 
         # Test 2: Audit Trail Completeness
         print("  - Testing audit trail...")
@@ -117,7 +138,7 @@ class CertificateSystemDefaultTest:
             """Worker function for concurrent certificate creation"""
             thread_times = []
             for i in range(operations_per_thread):
-                cert_id = f"concurrent-{thread_id}-{i}-{int(time.time())}"
+                cert_id = self.generate_unique_cert_id()
                 document_hash = hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest()
                 expiry_date = datetime.now() + timedelta(days=365)
                 
@@ -234,10 +255,10 @@ class CertificateSystemDefaultTest:
             'security': {
                 'access_control': self.results['security'].get('access_control', {}),
                 'audit_trail': self.results['security'].get('audit_trail', {}),
-                'immutability': {
-                    'data_tamper_prevention': True,  # PostgreSQL provides ACID guarantees
-                    'tampering_detection': self.results['security'].get('access_control', {}).get('unauthorized_access_blocked', False)
-                }
+                            'immutability': {
+                'data_tamper_prevention': True,  # PostgreSQL provides ACID guarantees
+                'tampering_detection': False  # Default implementation doesn't have advanced tampering detection
+            }
             },
             'performance': {
                 'concurrent_processing': self.results['performance'].get('concurrent_processing', {}),

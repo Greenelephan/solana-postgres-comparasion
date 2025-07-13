@@ -4,6 +4,7 @@ import hashlib
 import random
 import time
 import statistics
+import uuid
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
@@ -17,6 +18,8 @@ class CertificateSystemTest:
             'costs': {},
             'query_performance': {}
         }
+        # Clean up any existing data first
+        self.cleanup_before_tests()
         self.setup_test_environment()
 
     def connect_to_db(self):
@@ -25,8 +28,25 @@ class CertificateSystemTest:
             user="certadmin",
             password="secure_password",
             host="localhost",
-            port="5432"
+            port="5434"
         )
+
+    def cleanup_before_tests(self):
+        """Clean up any existing test data before starting"""
+        try:
+            cursor = self.conn.cursor()
+            cursor.execute("DELETE FROM certificate_system.certificate_history")
+            cursor.execute("DELETE FROM certificate_system.hash_chain")
+            cursor.execute("DELETE FROM certificate_system.certificates")
+            self.conn.commit()
+            print("Previous test data cleaned up")
+        except Exception as e:
+            print(f"Warning during initial cleanup: {e}")
+            self.conn.rollback()
+
+    def generate_unique_cert_id(self):
+        """Generate a unique certificate ID using UUID"""
+        return f"se-cert-{uuid.uuid4().hex[:12]}"
 
     def setup_test_environment(self):
         cursor = self.conn.cursor()
@@ -38,9 +58,11 @@ class CertificateSystemTest:
                 ('Test Admin', 'pk_admin', 'admin'),
                 ('Test Verifier', 'pk_verifier', 'verifier')
             ON CONFLICT (public_key) DO NOTHING
-            RETURNING id
         """)
         self.conn.commit()
+        
+        # Get user IDs separately since RETURNING doesn't work with ON CONFLICT DO NOTHING
+        cursor.execute("SELECT id FROM certificate_system.users ORDER BY id")
         self.user_ids = cursor.fetchall()
 
     def create_certificate(self, cert_id, issuer_id, issued_to_id, document_hash, expiry_date, signature, metadata):
@@ -50,9 +72,13 @@ class CertificateSystemTest:
                 "SELECT certificate_system.create_certificate(%s, %s, %s, %s, %s, %s, %s)",
                 (cert_id, issuer_id, issued_to_id, document_hash, expiry_date, signature, json.dumps(metadata))
             )
-            result = cursor.fetchone()[0]
-            self.conn.commit()
-            return result
+            result = cursor.fetchone()
+            if result:
+                self.conn.commit()
+                return result[0]
+            else:
+                self.conn.rollback()
+                return None
         except Exception as e:
             self.conn.rollback()
             print(f"Error creating certificate: {e}")
@@ -73,13 +99,21 @@ class CertificateSystemTest:
                 "SELECT certificate_system.revoke_certificate(%s, %s)",
                 (cert_id, revoked_by)
             )
-            result = cursor.fetchone()[0]
-            self.conn.commit()
-            return result
+            result = cursor.fetchone()
+            if result:
+                self.conn.commit()
+                return result[0]
+            else:
+                self.conn.rollback()
+                return False
         except Exception as e:
             self.conn.rollback()
-            print(f"Error revoking certificate: {e}")
-            return False
+            # Check if this is a permission error (re-raise it for security tests)
+            if "does not have permission" in str(e):
+                raise e  # Re-raise authorization errors
+            else:
+                print(f"Error revoking certificate: {e}")
+                return False
 
     def verify_hash_chain(self):
         cursor = self.conn.cursor()
@@ -101,53 +135,80 @@ class CertificateSystemTest:
             'revoke': []
         }
 
-        for _ in range(100):
-            # Create
-            start_time = time.time()
-            cert_id = f"cert-{int(time.time())}-{random.randint(1000, 9999)}"
-            self.create_certificate(
-                cert_id, self.user_ids[0][0], self.user_ids[1][0],
-                hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
-                datetime.now() + timedelta(days=365),
-                hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
-                {"test": "data"}
-            )
-            operation_times['create'].append(time.time() - start_time)
+        successful_operations = 0
+        for i in range(100):
+            try:
+                # Create
+                start_time = time.time()
+                cert_id = self.generate_unique_cert_id()
+                create_result = self.create_certificate(
+                    cert_id, self.user_ids[0][0], self.user_ids[1][0],
+                    hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
+                    datetime.now() + timedelta(days=365),
+                    hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
+                    {"test": "data"}
+                )
+                
+                if create_result:
+                    operation_times['create'].append(time.time() - start_time)
+                    successful_operations += 1
 
-            # Verify
-            start_time = time.time()
-            self.verify_certificate(cert_id)
-            operation_times['verify'].append(time.time() - start_time)
+                    # Verify
+                    start_time = time.time()
+                    self.verify_certificate(cert_id)
+                    operation_times['verify'].append(time.time() - start_time)
 
-            # Revoke
-            start_time = time.time()
-            self.revoke_certificate(cert_id, self.user_ids[0][0])
-            operation_times['revoke'].append(time.time() - start_time)
+                    # Revoke
+                    start_time = time.time()
+                    self.revoke_certificate(cert_id, self.user_ids[0][0])
+                    operation_times['revoke'].append(time.time() - start_time)
+                else:
+                    print(f"Failed to create certificate {i+1}/100")
+                    
+            except Exception as e:
+                print(f"Error in performance test iteration {i+1}: {e}")
+                # Reset connection state
+                self.conn.rollback()
+
+        print(f"Successful operations: {successful_operations}/100")
 
         # Calculate statistics
         for operation, times in operation_times.items():
-            self.results['performance'][operation] = {
-                'mean': statistics.mean(times),
-                'median': statistics.median(times),
-                'std_dev': statistics.stdev(times) if len(times) > 1 else 0
-            }
+            if times:
+                self.results['performance'][operation] = {
+                    'mean': statistics.mean(times),
+                    'median': statistics.median(times),
+                    'std_dev': statistics.stdev(times) if len(times) > 1 else 0
+                }
+            else:
+                self.results['performance'][operation] = {
+                    'mean': 0,
+                    'median': 0,
+                    'std_dev': 0
+                }
 
         # Test 2: Concurrent Operations
         def concurrent_operation():
-            cert_id = f"cert-{int(time.time())}-{random.randint(1000, 9999)}"
-            return self.create_certificate(
-                cert_id, self.user_ids[0][0], self.user_ids[1][0],
-                hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
-                datetime.now() + timedelta(days=365),
-                hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
-                {"test": "data"}
-            )
+            try:
+                cert_id = self.generate_unique_cert_id()
+                return self.create_certificate(
+                    cert_id, self.user_ids[0][0], self.user_ids[1][0],
+                    hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
+                    datetime.now() + timedelta(days=365),
+                    hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
+                    {"test": "data"}
+                )
+            except Exception as e:
+                print(f"Concurrent operation error: {e}")
+                return None
 
         concurrent_times = []
         for num_threads in [1, 2, 4, 8, 16]:
             start_time = time.time()
             with ThreadPoolExecutor(max_workers=num_threads) as executor:
-                list(executor.map(lambda _: concurrent_operation(), range(100)))
+                results = list(executor.map(lambda _: concurrent_operation(), range(100)))
+                successful_concurrent = sum(1 for r in results if r is not None)
+                print(f"Concurrent test ({num_threads} threads): {successful_concurrent}/100 successful")
             concurrent_times.append((num_threads, time.time() - start_time))
 
         self.results['performance']['concurrent'] = concurrent_times
@@ -156,38 +217,112 @@ class CertificateSystemTest:
         print("\n=== Running Security Tests ===")
         
         # Test 1: Unauthorized Access
-        cert_id = f"cert-{int(time.time())}-{random.randint(1000, 9999)}"
-        self.create_certificate(
-            cert_id, self.user_ids[0][0], self.user_ids[1][0],
+        cert_id = self.generate_unique_cert_id()
+        issuer_id = self.user_ids[0][0]  # Test Issuer (issuer role)
+        issued_to_id = self.user_ids[2][0]  # Test Admin (admin role)
+        verifier_id = self.user_ids[1][0]  # Test Recipient (verifier role) - should NOT be able to revoke
+        
+        print(f"Creating test certificate (issuer: {issuer_id}, verifier will try to revoke: {verifier_id})")
+        
+        create_result = self.create_certificate(
+            cert_id, issuer_id, issued_to_id,
             hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
             datetime.now() + timedelta(days=365),
             hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
             {"test": "data"}
         )
 
-        # Try to revoke with unauthorized user
-        try:
-            self.revoke_certificate(cert_id, self.user_ids[2][0])  # Verifier trying to revoke
+        if create_result:
+            # Try to revoke with unauthorized user (verifier shouldn't be able to revoke)
+            print(f"Testing unauthorized revoke by verifier (user_id: {verifier_id})")
+            try:
+                # This should fail because verifier doesn't have permission
+                revoke_result = self.revoke_certificate(cert_id, verifier_id)  # Verifier trying to revoke
+                if revoke_result:
+                    # If revocation succeeded, security failed
+                    self.results['security']['unauthorized_revoke'] = False
+                    print("❌ Security vulnerability: Verifier was able to revoke certificate")
+                else:
+                    # If revocation failed, security worked
+                    self.results['security']['unauthorized_revoke'] = True
+                    print("✅ Security working: Verifier cannot revoke certificate")
+            except Exception as e:
+                # If there was an exception, that's also good (access denied)
+                self.results['security']['unauthorized_revoke'] = True
+                print(f"✅ Security working: Exception raised - {e}")
+        else:
+            print("❌ Cannot test unauthorized revoke - certificate creation failed")
             self.results['security']['unauthorized_revoke'] = False
-        except Exception as e:
-            self.conn.rollback()  # Important: rollback the failed transaction
-            self.results['security']['unauthorized_revoke'] = True
+
+        # Test 1b: Positive test - Admin should be able to revoke
+        print("\n--- Testing admin revoke (should succeed) ---")
+        admin_cert_id = self.generate_unique_cert_id()
+        admin_create_result = self.create_certificate(
+            admin_cert_id, issuer_id, issued_to_id,
+            hashlib.sha256(f"doc-{admin_cert_id}".encode()).hexdigest(),
+            datetime.now() + timedelta(days=365),
+            hashlib.sha256(f"sig-{admin_cert_id}".encode()).hexdigest(),
+            {"test": "admin_test"}
+        )
+        
+        if admin_create_result:
+            admin_id = self.user_ids[2][0]  # Test Admin (admin role)
+            try:
+                admin_revoke_result = self.revoke_certificate(admin_cert_id, admin_id)
+                if admin_revoke_result:
+                    print("✅ Admin can revoke certificate (expected behavior)")
+                else:
+                    print("❌ Admin cannot revoke certificate (unexpected)")
+            except Exception as e:
+                print(f"❌ Admin revoke failed unexpectedly: {e}")
+                # Reset transaction state
+                self.conn.rollback()
+        else:
+            print("❌ Cannot test admin revoke - certificate creation failed")
 
         # Test 2: Data Tampering Detection
-        cursor = self.conn.cursor()
-        try:
-            cursor.execute(
-                "UPDATE certificate_system.certificates SET document_hash = %s WHERE id = %s",
-                (f"tampered_{random.randint(1000, 9999)}", cert_id)
-            )
-            self.conn.commit()
+        print("\n--- Testing data tampering detection ---")
+        tamper_cert_id = self.generate_unique_cert_id()
+        tamper_create_result = self.create_certificate(
+            tamper_cert_id, issuer_id, issued_to_id,
+            hashlib.sha256(f"doc-{tamper_cert_id}".encode()).hexdigest(),
+            datetime.now() + timedelta(days=365),
+            hashlib.sha256(f"sig-{tamper_cert_id}".encode()).hexdigest(),
+            {"test": "tamper_test"}
+        )
+        
+        if tamper_create_result:
+            cursor = self.conn.cursor()
+            try:
+                # First, make sure we're not in a failed transaction state
+                self.conn.rollback()
+                
+                # Try to directly modify the certificate (should be protected by constraints/triggers)
+                cursor.execute(
+                    "UPDATE certificate_system.certificates SET document_hash = %s WHERE id = %s",
+                    (f"tampered_{random.randint(1000, 9999)}", tamper_cert_id)
+                )
+                self.conn.commit()
+                
+                # If we get here, tampering was not detected
+                self.results['security']['tampering_detected'] = False
+                print("❌ Data tampering not detected")
+            except Exception as e:
+                self.conn.rollback()
+                # Tampering was detected (expected behavior)
+                self.results['security']['tampering_detected'] = True
+                print(f"✅ Data tampering detected: {e}")
+        else:
+            print("❌ Cannot test data tampering - certificate creation failed")
             self.results['security']['tampering_detected'] = False
-        except Exception as e:
-            self.conn.rollback()  # Important: rollback the failed transaction
-            self.results['security']['tampering_detected'] = True
 
         # Test 3: Hash Chain Integrity
-        self.results['security']['hash_chain_integrity'] = self.verify_hash_chain()[0]
+        try:
+            integrity_result = self.verify_hash_chain()
+            self.results['security']['hash_chain_integrity'] = integrity_result[0] if integrity_result else False
+        except Exception as e:
+            print(f"Error verifying hash chain: {e}")
+            self.results['security']['hash_chain_integrity'] = False
 
     def run_cost_analysis(self):
         print("\n=== Running Cost Analysis ===")
@@ -219,15 +354,26 @@ class CertificateSystemTest:
         print("\n=== Running Query Performance Tests ===")
         
         # Create test data
+        successful_creates = 0
         for i in range(1000):
-            cert_id = f"cert-{int(time.time())}-{i}"
-            self.create_certificate(
-                cert_id, self.user_ids[0][0], self.user_ids[1][0],
-                hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
-                datetime.now() + timedelta(days=365),
-                hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
-                {"degree": f"Computer Science {i % 5}", "grade": chr(65 + (i % 5))}
-            )
+            try:
+                cert_id = self.generate_unique_cert_id()
+                result = self.create_certificate(
+                    cert_id, self.user_ids[0][0], self.user_ids[1][0],
+                    hashlib.sha256(f"doc-{cert_id}".encode()).hexdigest(),
+                    datetime.now() + timedelta(days=365),
+                    hashlib.sha256(f"sig-{cert_id}".encode()).hexdigest(),
+                    {"degree": f"Computer Science {i % 5}", "grade": chr(65 + (i % 5))}
+                )
+                if result:
+                    successful_creates += 1
+                else:
+                    print(f"Failed to create test certificate {i+1}/1000")
+            except Exception as e:
+                print(f"Error creating test certificate {i+1}: {e}")
+                self.conn.rollback()
+                
+        print(f"Created {successful_creates}/1000 test certificates for query performance tests")
 
         # Test different query patterns
         cursor = self.conn.cursor()
@@ -362,11 +508,18 @@ class CertificateSystemTest:
             cursor.execute("DELETE FROM certificate_system.certificates")
             # Don't delete users as they might be needed for other tests
             self.conn.commit()
+            print("Cleanup completed successfully")
         except Exception as e:
             print(f"Warning during cleanup: {e}")
-            self.conn.rollback()
+            try:
+                self.conn.rollback()
+            except:
+                pass
         finally:
-            self.conn.close()
+            try:
+                self.conn.close()
+            except:
+                pass
 
 if __name__ == "__main__":
     test = CertificateSystemTest()

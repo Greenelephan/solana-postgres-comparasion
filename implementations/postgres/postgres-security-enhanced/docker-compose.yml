@@ -1,12 +1,13 @@
 services:
   postgres:
     image: postgres:14
+    container_name: postgres-security-enhanced-postgres-1
     environment:
       POSTGRES_DB: certificates
       POSTGRES_USER: certadmin
       POSTGRES_PASSWORD: secure_password
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - ./init-scripts:/docker-entrypoint-initdb.d
       - postgres_data:/var/lib/postgresql/data
