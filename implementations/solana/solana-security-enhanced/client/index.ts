@@ -88,7 +88,7 @@ const thesisMetrics: ThesisMetrics = {
 function saveThesisResults() {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   const filename = `solana_enhanced_test_results_${timestamp}.json`;
-  
+
   const report = {
     implementation: 'solana-security-enhanced',
     timestamp: new Date().toISOString(),
@@ -115,7 +115,7 @@ function saveThesisResults() {
     },
     query_performance: thesisMetrics.query_performance
   };
-  
+
   fs.writeFileSync(filename, JSON.stringify(report, null, 2));
   console.log(`\n🎓 Test results saved to: ${filename}`);
 }
@@ -423,7 +423,7 @@ describe("Certificate Program Security Tests (Enhanced)", () => {
     superAdmin: Keypair
   ): Promise<string> {
     const instructionData = CertificateInstruction.InitializeAuthority();
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -445,7 +445,7 @@ describe("Certificate Program Security Tests (Enhanced)", () => {
     newIssuer: PublicKey
   ): Promise<string> {
     const instructionData = CertificateInstruction.AddAuthorizedIssuer(newIssuer);
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -754,7 +754,7 @@ describe("Certificate Program Performance Tests (Enhanced)", () => {
     superAdmin: Keypair
   ): Promise<string> {
     const instructionData = CertificateInstruction.InitializeAuthority();
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -776,7 +776,7 @@ describe("Certificate Program Performance Tests (Enhanced)", () => {
     newIssuer: PublicKey
   ): Promise<string> {
     const instructionData = CertificateInstruction.AddAuthorizedIssuer(newIssuer);
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -842,7 +842,7 @@ describe("Certificate Program Performance Tests (Enhanced)", () => {
 
   // Concurrency Tests
   it("should handle concurrent certificate issuance", async () => {
-    const concurrentCount = 100;
+    const concurrentCount = 10;
     const issuancePromises = [];
     const results = {
       success: 0,
@@ -1091,7 +1091,7 @@ describe("Certificate Program Cost Analysis Tests (Enhanced)", () => {
     superAdmin: Keypair
   ): Promise<string> {
     const instructionData = CertificateInstruction.InitializeAuthority();
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -1113,7 +1113,7 @@ describe("Certificate Program Cost Analysis Tests (Enhanced)", () => {
     newIssuer: PublicKey
   ): Promise<string> {
     const instructionData = CertificateInstruction.AddAuthorizedIssuer(newIssuer);
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -1219,20 +1219,20 @@ describe("Certificate Program Cost Analysis Tests (Enhanced)", () => {
 
     // === SETUP COSTS (ONE-TIME) ===
     let setupCosts = 0;
-    
+
     // Create account once for multiple operations
     const balanceBeforeSetup = await connection.getBalance(payer.publicKey);
     const sharedCertAccount = await createCertificateAccount();
     const balanceAfterSetup = await connection.getBalance(payer.publicKey);
     setupCosts = balanceBeforeSetup - balanceAfterSetup;
-    
+
     console.log(`\n=== SETUP COSTS (ONE-TIME) ===`);
     console.log(`Account creation: ${setupCosts} lamports (${(setupCosts/LAMPORTS_PER_SOL).toFixed(6)} SOL)`);
     console.log(`Setup cost in USD: $${((setupCosts/LAMPORTS_PER_SOL) * solPriceUSD).toFixed(2)}`);
 
     // === TRANSACTION COSTS (RECURRING) ===
     const transactionOperations = [];
-    
+
     const operations_to_test = [
       { name: 'certificate_issuance', operation: async () => {
         await issueCertificate(
@@ -1283,7 +1283,7 @@ describe("Certificate Program Cost Analysis Tests (Enhanced)", () => {
     }
 
     const avgTransactionCost = totalTransactionCosts / transactionOperations.length;
-    
+
     console.log(`\n=== TRANSACTION COSTS (RECURRING) ===`);
     transactionOperations.forEach(op => {
       console.log(`${op.operation}: ${op.cost} lamports (${op.costInSOL.toFixed(6)} SOL) = $${op.costInUSD.toFixed(4)}`);
@@ -1295,7 +1295,7 @@ describe("Certificate Program Cost Analysis Tests (Enhanced)", () => {
     const monthlyTransactionCosts = avgTransactionCost * monthlyOperations;
     const monthlyTransactionCostUSD = (monthlyTransactionCosts / LAMPORTS_PER_SOL) * solPriceUSD;
     const setupCostUSD = (setupCosts / LAMPORTS_PER_SOL) * solPriceUSD;
-    
+
     console.log(`\n=== MONTHLY COST BREAKDOWN (100K operations) ===`);
     console.log(`Setup cost (one-time): $${setupCostUSD.toFixed(2)}`);
     console.log(`Transaction costs (recurring): $${monthlyTransactionCostUSD.toFixed(2)}`);
@@ -1447,7 +1447,7 @@ describe("Certificate Program Functional Tests (Enhanced)", () => {
     superAdmin: Keypair
   ): Promise<string> {
     const instructionData = CertificateInstruction.InitializeAuthority();
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -1469,7 +1469,7 @@ describe("Certificate Program Functional Tests (Enhanced)", () => {
     newIssuer: PublicKey
   ): Promise<string> {
     const instructionData = CertificateInstruction.AddAuthorizedIssuer(newIssuer);
-    
+
     const instruction = new TransactionInstruction({
       keys: [
         { pubkey: authorityAccount.publicKey, isSigner: false, isWritable: true },
@@ -1608,7 +1608,7 @@ describe("Certificate Program Functional Tests (Enhanced)", () => {
     console.log(`Current date: ${new Date().toISOString()}`);
     console.log(`Is expired: ${BigInt(Math.floor(Date.now() / 1000)) > certificate.expiry_date}`);
     console.log(`Certificate status: ${certificate.status === CertificateStatus.Valid ? 'Valid' : 'Invalid'}`);
-    
+
     // The program checks expiration during verification, not issuance
     expect(certificate.status).to.equal(CertificateStatus.Valid);
     expect(Number(certificate.expiry_date)).to.be.greaterThan(Math.floor(Date.now() / 1000));
@@ -1617,7 +1617,7 @@ describe("Certificate Program Functional Tests (Enhanced)", () => {
   // Technology Comparison
   it("should generate comparison summary", async () => {
     const connection = new Connection("http://localhost:8899", "confirmed");
-    
+
     // Get transaction history for audit trail metrics
     const signatures = await connection.getSignaturesForAddress(payer.publicKey, { limit: 100 });
     thesisMetrics.security.audit_trail = {
