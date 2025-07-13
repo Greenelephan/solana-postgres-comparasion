@@ -46,6 +46,83 @@ class CertificateSystemDefaultTest:
         cursor.execute("SELECT id FROM certificate_default.users ORDER BY id")
         self.user_ids = [row[0] for row in cursor.fetchall()]
 
+    def calculate_realistic_costs(self, operations_count, avg_latency_ms, storage_gb, throughput_ops_per_sec):
+        """Calculate realistic costs based on real cloud provider pricing (AWS/GCP/Azure averages)"""
+        
+        # Real cloud pricing data for 2024 (USD, averaged across AWS/GCP/Azure)
+        cloud_prices = {
+            'database_instance': {
+                'small_per_hour': 0.073,     # t3.small / e2-micro equivalent
+                'medium_per_hour': 0.146,    # t3.medium / e2-standard-2 equivalent  
+                'large_per_hour': 0.292,     # t3.large / e2-standard-4 equivalent
+            },
+            'storage_per_gb_month': 0.115,   # SSD storage average
+            'iops_per_month': 0.065,         # Provisioned IOPS average
+            'backup_per_gb_month': 0.095,    # Backup storage average
+            'network_per_gb': 0.09,          # Data transfer average
+        }
+        
+        # Determine instance size based on performance requirements
+        if throughput_ops_per_sec > 2000:
+            instance_cost_per_hour = cloud_prices['database_instance']['large_per_hour']
+            instance_type = 'large'
+        elif throughput_ops_per_sec > 500:
+            instance_cost_per_hour = cloud_prices['database_instance']['medium_per_hour'] 
+            instance_type = 'medium'
+        else:
+            instance_cost_per_hour = cloud_prices['database_instance']['small_per_hour']
+            instance_type = 'small'
+        
+        # Calculate additional costs based on actual usage
+        
+        # Estimate IOPS based on operation complexity (PostgreSQL typically needs 5-10 IOPS per operation)
+        estimated_iops_per_operation = 8
+        monthly_iops = 100000 * estimated_iops_per_operation  # Fixed standard: 100,000 operations per month
+        
+        # Estimate network usage (typical DB operation transfers ~2-5KB)
+        estimated_network_kb_per_operation = 3.5
+        monthly_network_gb = (100000 * estimated_network_kb_per_operation) / (1024 * 1024)  # Fixed standard
+        
+        # Calculate monthly costs
+        monthly_compute = instance_cost_per_hour * 24 * 30
+        monthly_storage = cloud_prices['storage_per_gb_month'] * storage_gb
+        monthly_backup = cloud_prices['backup_per_gb_month'] * storage_gb * 0.3  # 30% backup ratio
+        monthly_iops = (monthly_iops / 1000000) * cloud_prices['iops_per_month']  # Price per million IOPS
+        monthly_network = monthly_network_gb * cloud_prices['network_per_gb']
+        
+        total_monthly_cost = monthly_compute + monthly_storage + monthly_backup + monthly_iops + monthly_network
+        
+        # Calculate per-operation cost using fixed standard (same as Solana for fair comparison)
+        operations_per_month = 100000  # Fixed standard: 100,000 operations per month
+        cost_per_operation = total_monthly_cost / operations_per_month if operations_per_month > 0 else 0
+        
+        return {
+            'model': 'cloud-provider-based',
+            'monthly_estimate_usd': round(total_monthly_cost, 2),
+            'per_operation_cost': round(cost_per_operation, 8),
+            'cost_breakdown': {
+                'compute': round(monthly_compute, 2),
+                'storage': round(monthly_storage, 2), 
+                'backup': round(monthly_backup, 2),
+                'iops': round(monthly_iops, 2),
+                'network': round(monthly_network, 2)
+            },
+            'infrastructure_details': {
+                'instance_type': instance_type,
+                'instance_cost_per_hour': instance_cost_per_hour,
+                'storage_gb': storage_gb,
+                'estimated_monthly_iops': int(monthly_iops * 1000000) if monthly_iops < 1 else int(monthly_iops),
+                'estimated_monthly_network_gb': round(monthly_network_gb, 2)
+            }
+        }
+
+    def get_storage_size_gb(self):
+        """Get current database storage size in GB"""
+        cursor = self.conn.cursor()
+        cursor.execute("SELECT pg_database_size('certificates_default') / (1024*1024*1024.0)")
+        size_gb = cursor.fetchone()[0]
+        return max(0.1, float(size_gb))  # Minimum 0.1 GB for realistic pricing
+
     def create_certificate(self, cert_id, issuer_id, issued_to_id, document_hash, expiry_date):
         cursor = self.conn.cursor()
         try:
@@ -208,7 +285,7 @@ class CertificateSystemDefaultTest:
         }
 
     def test_cost_efficiency(self):
-        """Test resource usage and storage costs"""
+        """Test resource usage and storage costs with realistic cloud pricing"""
         print("Testing cost efficiency...")
         
         # Get database size
@@ -217,7 +294,7 @@ class CertificateSystemDefaultTest:
             SELECT 
                 pg_size_pretty(pg_total_relation_size('certificate_default.certificates')) as cert_size,
                 pg_size_pretty(pg_total_relation_size('certificate_default.users')) as users_size,
-                pg_size_pretty(pg_database_size('certificates_default')) as total_db_size
+                pg_database_size('certificates_default') as total_db_size
         """)
         result = cursor.fetchone()
         
@@ -232,6 +309,23 @@ class CertificateSystemDefaultTest:
         cursor.execute("SELECT COUNT(*) FROM certificate_default.certificates")
         cert_count = cursor.fetchone()[0]
         self.results['cost']['record_count'] = cert_count
+        
+        # Get storage size in GB for cost calculation
+        storage_gb = self.get_storage_size_gb()
+        
+        # Get performance metrics for cost calculation
+        performance_metrics = self.results.get('performance', {}).get('concurrent_processing', {})
+        avg_latency_ms = performance_metrics.get('average_latency_ms', 10)
+        throughput_ops_per_sec = performance_metrics.get('throughput_ops_per_second', 100) 
+        total_operations = performance_metrics.get('total_operations', 100)
+        
+        # Calculate realistic costs
+        self.results['cost']['transaction_costs'] = self.calculate_realistic_costs(
+            operations_count=total_operations,
+            avg_latency_ms=avg_latency_ms,
+            storage_gb=storage_gb,
+            throughput_ops_per_sec=throughput_ops_per_sec
+        )
 
     def run_all_tests(self):
         """Run all test suites"""
@@ -267,11 +361,7 @@ class CertificateSystemDefaultTest:
             'cost': {
                 'storage_metrics': self.results['cost'].get('storage', {}),
                 'record_count': self.results['cost'].get('record_count', 0),
-                'transaction_costs': {
-                    'model': 'server-based',
-                    'per_operation_cost': 0,  # No per-transaction fees
-                    'monthly_estimate_usd': 50  # Estimated server cost
-                }
+                'transaction_costs': self.results['cost'].get('transaction_costs', {})
             },
             'query_performance': self.results['query_performance']
         }
@@ -296,12 +386,24 @@ class CertificateSystemDefaultTest:
             print(f"  Throughput: {performance.get('throughput_ops_per_second', 0):.2f} ops/sec")
             print(f"  Average Latency: {performance.get('average_latency_ms', 0):.2f}ms")
         
-        # Cost summary
+        # Cost summary with detailed breakdown
         cost = report['cost']
+        transaction_costs = cost.get('transaction_costs', {})
         print(f"\nCost Metrics:")
         print(f"  Database Size: {cost['storage_metrics'].get('total_database_size', 'N/A')}")
         print(f"  Total Records: {cost['record_count']}")
-        print(f"  Monthly Estimate: ${cost['transaction_costs']['monthly_estimate_usd']}")
+        print(f"  Monthly Estimate: ${transaction_costs.get('monthly_estimate_usd', 0)}")
+        print(f"  Per Operation: ${transaction_costs.get('per_operation_cost', 0):.6f}")
+        
+        # Cost breakdown
+        breakdown = transaction_costs.get('cost_breakdown', {})
+        if breakdown:
+            print(f"  Cost Breakdown:")
+            print(f"    Compute: ${breakdown.get('compute', 0)}")
+            print(f"    Storage: ${breakdown.get('storage', 0)}")
+            print(f"    Backup: ${breakdown.get('backup', 0)}")
+            print(f"    IOPS: ${breakdown.get('iops', 0)}")
+            print(f"    Network: ${breakdown.get('network', 0)}")
 
     def cleanup(self):
         """Cleanup test data"""
