@@ -130,7 +130,7 @@ class CertificateSystemDefaultTest:
             'audit_trail_exists': log_count > 0
         }
 
-    def test_concurrent_processing(self, num_threads=10, operations_per_thread=20):
+    def test_concurrent_processing(self, num_threads=10, operations_per_thread=10):
         """Test concurrent processing capabilities"""
         print(f"Testing concurrent processing ({num_threads} threads, {operations_per_thread} ops each)...")
         

@@ -734,7 +734,7 @@ describe("Certificate Program Performance Tests", () => {
 
   // Concurrency Tests
   it("should handle concurrent certificate issuance", async () => {
-    const concurrentCount = 10;
+    const concurrentCount = 100;
     const issuancePromises = [];
     const results = {
       success: 0,

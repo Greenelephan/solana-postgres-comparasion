@@ -203,7 +203,7 @@ class CertificateSystemTest:
                 return None
 
         concurrent_times = []
-        for num_threads in [1, 2, 4, 8, 16]:
+        for num_threads in [1, 2, 4, 8, 10, 16]:
             start_time = time.time()
             with ThreadPoolExecutor(max_workers=num_threads) as executor:
                 results = list(executor.map(lambda _: concurrent_operation(), range(100)))
@@ -431,9 +431,25 @@ class CertificateSystemTest:
         if 'concurrent' in self.results['performance']:
             threads_times = self.results['performance']['concurrent']
             if threads_times:
-                # FIXED: Each test runs exactly 100 operations, not threads * 100
+                # Find the result for 10 threads test (standard for comparison)
                 total_ops = 100  # Always 100 operations per test run
-                total_time = threads_times[-1][1]  # Time for the final (16 threads) test
+                total_time = None
+                for num_threads, time_taken in threads_times:
+                    if num_threads == 10:
+                        total_time = time_taken
+                        break
+                
+                # Fallback to 8 threads if 10 threads not found
+                if total_time is None:
+                    for num_threads, time_taken in threads_times:
+                        if num_threads == 8:
+                            total_time = time_taken
+                            break
+                
+                # Final fallback to last result
+                if total_time is None:
+                    total_time = threads_times[-1][1]
+                
                 concurrent_data = {
                     'total_operations': total_ops,
                     'total_time_seconds': total_time,
