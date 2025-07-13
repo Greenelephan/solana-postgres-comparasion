@@ -1,0 +1,49 @@
+{
+  "implementation": "solana-security-enhanced",
+  "timestamp": "2025-07-13T16:40:07.961Z",
+  "security": {
+    "access_control": {
+      "unauthorized_access_blocked": true,
+      "error_message": "Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 0: custom program error: 0x5. \nLogs: \n[\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a invoke [1]\",\n  \"Program log: Certificate Program - Processing instruction\",\n  \"Program log: Processing instruction: IssueCertificate { id: \\\"fake-cert-123\\\", issued_to: \\\"Jane Doe\\\", document_hash: \\\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\\\", expiry_date: 1831507200, metadata: CertificateMetadata { degree: \\\"Computer Science\\\", grade: \\\"A\\\", institution: \\\"University of Example\\\" } }\",\n  \"Program log: Routing to issue_certificate\",\n  \"Program log: Starting issue_certificate instruction - Security Enhanced\",\n  \"Program log: Issuer 4fcwxBBfd8zE17gxU1cxatX6cUyHB4jdMKTXEEajrsMY is not authorized\",\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a consumed 18860 of 200000 compute units\",\n  \"Program HKuyVCB9aMnv6JnYJtK1ySMjFxLCHKTEFVUt94pMU71a failed: custom program error: 0x5\"\n]. \nCatch the `SendTransactionError` and call `getLogs()` on it for full details."
+    },
+    "audit_trail": {
+      "transaction_history_available": true,
+      "total_transactions": 10
+    },
+    "immutability": {
+      "data_tamper_prevention": true,
+      "certificate_modification_blocked": true
+    }
+  },
+  "performance": {
+    "concurrent_processing": {
+      "total_operations": 10,
+      "total_time_seconds": 4.540844185999999,
+      "throughput_ops_per_second": 2.2022336795504396,
+      "average_latency_ms": 454.08441859999994,
+      "median_latency_ms": 454.08441859999994,
+      "p95_latency_ms": 544.9013023199999,
+      "max_latency_ms": 4540.844185999999,
+      "min_latency_ms": 3632.6753487999995
+    },
+    "single_operation_avg_ms": 454.08441859999994
+  },
+  "cost": {
+    "storage_metrics": {
+      "account_size_bytes": 1500,
+      "account_rent_sol": 0.01133088
+    },
+    "record_count": 3,
+    "transaction_costs": {
+      "model": "blockchain-based",
+      "per_operation_cost": 0.00001,
+      "monthly_estimate_usd": 162.045
+    }
+  },
+  "query_performance": {
+    "account_fetch_avg_ms": 5.606747400000313,
+    "account_fetch_median_ms": 5.606747400000313,
+    "batch_fetch_avg_ms": 28.033737000001565,
+    "batch_fetch_median_ms": 28.033737000001565
+  }
+}

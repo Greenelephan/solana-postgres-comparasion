@@ -1,0 +1,49 @@
+{
+  "implementation": "solana-default",
+  "timestamp": "2025-07-13T16:42:41.993Z",
+  "security": {
+    "access_control": {
+      "unauthorized_access_blocked": false,
+      "error_message": ""
+    },
+    "audit_trail": {
+      "transaction_history_available": true,
+      "total_transactions": 7
+    },
+    "immutability": {
+      "data_tamper_prevention": true,
+      "certificate_modification_blocked": true
+    }
+  },
+  "performance": {
+    "concurrent_processing": {
+      "total_operations": 10,
+      "total_time_seconds": 4.582265834000001,
+      "throughput_ops_per_second": 2.1823264651738223,
+      "average_latency_ms": 458.2265834000001,
+      "median_latency_ms": 458.2265834000001,
+      "p95_latency_ms": 549.87190008,
+      "max_latency_ms": 4582.265834000001,
+      "min_latency_ms": 3665.8126672000008
+    },
+    "single_operation_avg_ms": 458.2265834000001
+  },
+  "cost": {
+    "storage_metrics": {
+      "account_size_bytes": 1500,
+      "account_rent_sol": 0.01133088
+    },
+    "record_count": 3,
+    "transaction_costs": {
+      "model": "blockchain-based",
+      "per_operation_cost": 0.00001,
+      "monthly_estimate_usd": 161.94
+    }
+  },
+  "query_performance": {
+    "account_fetch_avg_ms": 6.1882180000000515,
+    "account_fetch_median_ms": 6.1882180000000515,
+    "batch_fetch_avg_ms": 30.94109000000026,
+    "batch_fetch_median_ms": 30.94109000000026
+  }
+}
