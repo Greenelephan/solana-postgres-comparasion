@@ -1026,80 +1026,112 @@ describe("Certificate Program Cost Analysis Tests", () => {
 
   // Transaction Cost Tests
   it("should track transaction costs", async () => {
-    let totalLamports = 0;
-    const operations = [];
+    // Get real SOL price from API
+    let solPriceUSD = 100; // fallback
+    try {
+      const response = await fetch('https://api.coinbase.com/v2/exchange-rates?currency=SOL');
+      const data = await response.json();
+      solPriceUSD = parseFloat(data.data.rates.USD);
+      console.log(`Current SOL price: $${solPriceUSD}`);
+    } catch (error) {
+      console.log(`Could not fetch SOL price, using fallback: $${solPriceUSD}`);
+    }
 
+    // === SETUP COSTS (ONE-TIME) ===
+    let setupCosts = 0;
+    
+    // Create account once for multiple operations
+    const balanceBeforeSetup = await connection.getBalance(payer.publicKey);
+    const sharedCertAccount = await createCertificateAccount();
+    const balanceAfterSetup = await connection.getBalance(payer.publicKey);
+    setupCosts = balanceBeforeSetup - balanceAfterSetup;
+    
+    console.log(`\n=== SETUP COSTS (ONE-TIME) ===`);
+    console.log(`Account creation: ${setupCosts} lamports (${(setupCosts/LAMPORTS_PER_SOL).toFixed(6)} SOL)`);
+    console.log(`Setup cost in USD: $${((setupCosts/LAMPORTS_PER_SOL) * solPriceUSD).toFixed(2)}`);
+
+    // === TRANSACTION COSTS (RECURRING) ===
+    const transactionOperations = [];
+    
     const operations_to_test = [
-      { name: 'certificate_creation', operation: async () => {
-        const certAccount = await createCertificateAccount();
-        return { account: certAccount };
-      }},
       { name: 'certificate_issuance', operation: async () => {
-        const certAccount = await createCertificateAccount();
         await issueCertificate(
-          certAccount,
+          sharedCertAccount,
           issuer,
-          `cost-test-cert`,
+          `cost-test-cert-${Date.now()}`,
           `Cost Test User`,
           documentHash,
           expiryDate,
           metadata
         );
-        return { account: certAccount };
       }},
+             { name: 'certificate_verification', operation: async () => {
+         await getCertificate(sharedCertAccount.publicKey);
+       }},
       { name: 'certificate_revocation', operation: async () => {
-        const certAccount = await createCertificateAccount();
+        // Issue first
+        const certId = `cost-test-revoke-${Date.now()}`;
         await issueCertificate(
-          certAccount,
+          sharedCertAccount,
           issuer,
-          `cost-test-revoke`,
+          certId,
           `Cost Test User`,
           documentHash,
           expiryDate,
           metadata
         );
-        await revokeCertificate(certAccount.publicKey, issuer, `cost-test-revoke`);
-        return { account: certAccount };
+        // Then revoke
+        await revokeCertificate(sharedCertAccount.publicKey, issuer, certId);
       }}
     ];
 
+    let totalTransactionCosts = 0;
     for (const op of operations_to_test) {
       const balanceBefore = await connection.getBalance(payer.publicKey);
       await op.operation();
       const balanceAfter = await connection.getBalance(payer.publicKey);
-      const cost = balanceBefore - balanceAfter;
+      const txCost = balanceBefore - balanceAfter;
 
-      operations.push({
+      transactionOperations.push({
         operation: op.name,
-        cost: cost,
-        costInSOL: cost / LAMPORTS_PER_SOL
+        cost: txCost,
+        costInSOL: txCost / LAMPORTS_PER_SOL,
+        costInUSD: (txCost / LAMPORTS_PER_SOL) * solPriceUSD
       });
 
-      totalLamports += cost;
+      totalTransactionCosts += txCost;
     }
 
-    const solPriceUSD = 100;
-    const totalCostUSD = (totalLamports / LAMPORTS_PER_SOL) * solPriceUSD;
-    const avgCostPerCert = totalLamports / operations.length;
-    const costPer1000 = (avgCostPerCert * 1000 / LAMPORTS_PER_SOL) * solPriceUSD;
-
-    console.log("\n=== Transaction Cost Analysis ===");
-    operations.forEach(op => {
-      console.log(`${op.operation}: ${op.cost} lamports (${op.costInSOL.toFixed(6)} SOL)`);
+    const avgTransactionCost = totalTransactionCosts / transactionOperations.length;
+    
+    console.log(`\n=== TRANSACTION COSTS (RECURRING) ===`);
+    transactionOperations.forEach(op => {
+      console.log(`${op.operation}: ${op.cost} lamports (${op.costInSOL.toFixed(6)} SOL) = $${op.costInUSD.toFixed(4)}`);
     });
-    console.log(`Total cost: ${totalLamports} lamports (${(totalLamports/LAMPORTS_PER_SOL).toFixed(6)} SOL)`);
-    console.log(`Estimated USD cost (at $${solPriceUSD}/SOL): $${totalCostUSD.toFixed(4)}`);
-    console.log(`Cost per 1000 certificates: $${costPer1000.toFixed(2)}`);
+    console.log(`Average transaction cost: ${avgTransactionCost.toFixed(0)} lamports (${(avgTransactionCost/LAMPORTS_PER_SOL).toFixed(6)} SOL)`);
 
-    // Collect thesis metrics
+    // === MONTHLY COST CALCULATION ===
+    const monthlyOperations = 100000;
+    const monthlyTransactionCosts = avgTransactionCost * monthlyOperations;
+    const monthlyTransactionCostUSD = (monthlyTransactionCosts / LAMPORTS_PER_SOL) * solPriceUSD;
+    const setupCostUSD = (setupCosts / LAMPORTS_PER_SOL) * solPriceUSD;
+    
+    console.log(`\n=== MONTHLY COST BREAKDOWN (100K operations) ===`);
+    console.log(`Setup cost (one-time): $${setupCostUSD.toFixed(2)}`);
+    console.log(`Transaction costs (recurring): $${monthlyTransactionCostUSD.toFixed(2)}`);
+    console.log(`Total first month: $${(setupCostUSD + monthlyTransactionCostUSD).toFixed(2)}`);
+    console.log(`Subsequent months: $${monthlyTransactionCostUSD.toFixed(2)}`);
+    console.log(`Cost per operation: $${(monthlyTransactionCostUSD / monthlyOperations).toFixed(6)}`);
+
+    // Collect thesis metrics with corrected calculations
     thesisMetrics.cost.transaction_costs = {
-      average_transaction_fee_lamports: avgCostPerCert,
-      average_transaction_fee_sol: avgCostPerCert / LAMPORTS_PER_SOL,
-      estimated_monthly_cost_usd: costPer1000
+      average_transaction_fee_lamports: avgTransactionCost,
+      average_transaction_fee_sol: avgTransactionCost / LAMPORTS_PER_SOL,
+      estimated_monthly_cost_usd: monthlyTransactionCostUSD
     };
-    thesisMetrics.cost.record_count = operations.length;
+    thesisMetrics.cost.record_count = transactionOperations.length;
 
-    expect(totalLamports).to.be.greaterThan(0);
+    expect(totalTransactionCosts).to.be.greaterThan(0);
   });
 
   // Storage Cost Tests
